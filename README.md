@@ -20,13 +20,13 @@ Trading journal and analytics web app for day, swing and prop-firm traders. Mult
 | 3c | **Live chart**: all candles, timeframes 1m-1D, long/short boxes, jump from trades list | Done (needs `0004` SQL) |
 | 3d | **Setups list**: editable, grouped, rule notes, several per trade | Done (needs `0004` SQL) |
 | 3e | Manual trade entry, delete trade, filters + hover preview on Trades tab, animated dashboard | Done |
-| 4 | Broker auto-sync | Not started |
+| 4 | **MT5 auto-sync**: EdgeLogSync.mq5 expert advisor in the user's terminal posts closed deals + 1-minute candles to `/api/mt5/sync` with a per-account sync key | Built (needs `0005` SQL). Server + SQL tested; the EA itself not yet compiled/run in MT5 |
 | 5 | AI coach (explains numbers computed in code; will read the journal, setups, candles and trades) | Not started |
 | 6 | X-factor features | Not started |
 
 ## Deploying from scratch
 
-1. Supabase SQL Editor: run `supabase/migrations/0001_core.sql`, `0002_journal.sql`, `0003_charts.sql`, `0004_candles_setups.sql`, once each, in order.
+1. Supabase SQL Editor: run `supabase/migrations/0001_core.sql`, `0002_journal.sql`, `0003_charts.sql`, `0004_candles_setups.sql`, `0005_mt5_sync.sql`, once each, in order.
 2. Vercel environment variables: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (see `.env.example`). Only the public anon key is used.
 3. Supabase Auth > URL configuration: add the Vercel URL. (Turn "Confirm email" back on before real users sign up.)
 4. Push to `main`; Vercel builds.
@@ -38,21 +38,23 @@ Trading journal and analytics web app for day, swing and prop-firm traders. Mult
 3. **Dashboard** tabs: Overview, Calendar, Edge, Trades. Header buttons: Live chart, Setups, Log a trade, Import trades.
 4. **Live chart** (`/chart`, `/chart?trade=<trade id>`): continuous candles, long/short boxes, prev/next trade.
 5. **Journal** (`/trades/<id>`): setups (multi-select), tags, mistakes, emotion, notes, screenshots, delete.
-6. **Setups** (`/setups`): add/edit/delete setups with groups (Entry, Structure, Alignment or your own) and optional rules.
+6. **Connect MT5** (`/connect`): make a sync key for an account, download `EdgeLogSync.mq5`, allow the site in MT5 (Tools > Options > Expert Advisors > WebRequest), attach the EA to the traded symbol's chart with the key and `<site>/api/mt5/sync`. Every 5 min (and right after a deal) it sends deals since the last sync (2-day overlap, idempotent) plus new M1 candles of that chart.
+7. **Setups** (`/setups`): add/edit/delete setups with groups (Entry, Structure, Alignment or your own) and optional rules.
 
 ## Layout
 
-- `src/app/` pages: `dashboard`, `chart`, `setups`, `trades/[id]`, `login`, `api/import` (server route, verifies the bearer token, parses xlsx, upserts)
+- `src/app/` pages: `dashboard`, `chart`, `setups`, `connect`, `trades/[id]`, `login`, `api/import` (server route, verifies the bearer token, parses xlsx, upserts), `api/mt5/sync` (EA endpoint: key in `X-EdgeLog-Key`, builds rows, calls the `edgelog_sync` SQL function)
+- `public/EdgeLogSync.mq5` - the MT5 expert advisor users download (read-only: never trades)
 - `src/components/`: `LiveChart` (canvas, hand-built: pan/zoom/crosshair/boxes), `TradeChart` (per-trade SVG), `EquityCurve`, `Calendar`, `EdgeTab`, `TradesTable`, `SetupPicker`, `SetupsManager`, `Fx` (count-up, reveal, ring)
-- `src/lib/import/`: `mt5.ts` (report parser, pure), `xlsx.ts` (exceljs reader; converts UTF-16 xlsx parts to UTF-8 first), `bars.ts` (MT5 bars parser)
+- `src/lib/import/`: `mt5.ts` (report parser, pure), `mt5deals.ts` (trades + ledger from raw EA deals, same Trade shape and position ids as the report; candle grouping), `xlsx.ts` (exceljs reader; converts UTF-16 xlsx parts to UTF-8 first), `bars.ts` (MT5 bars parser)
 - `src/lib/engine/` (pure, tested): `stats`, `analytics` (buckets, plan/timing), `rfallback` (R from final stop), `insights` (filters, month summary, plain-language insights), `chartwindow` (per-trade window rule), `series` (typed-array candles, resample, day packing), `chartmath` (boxes, view framing, ticks)
 - `src/lib/`: `db.ts` (row mapping), `charts.ts`, `candlestore.ts` (save candles per day), `journal.ts`, `setups.ts`, `manual.ts` (manual trade builder), `format.ts`, `supabase.ts` (lazy client)
-- `supabase/migrations/` 0001 core, 0002 journal + screenshots bucket, 0003 trade charts, 0004 candles + setups
+- `supabase/migrations/` 0001 core, 0002 journal + screenshots bucket, 0003 trade charts, 0004 candles + setups, 0005 sync keys + `edgelog_create_sync_key` / `edgelog_sync` (security definer, key hashed with sha256)
 - `tests/` + `tests/fixtures/` (real anonymised FundedNext report, one day of XAUUSD M1)
 
 ## Data model (Postgres, all tables RLS: `user_id = auth.uid()`)
 
-`accounts` (platform mt5|manual) · `trades` (unique account_id + external_id) · `ledger_rows` (deal ledger, balances) · `imports` · `trade_journal` (one row per trade; `setup_ids uuid[]`, legacy `setup text`) · `trade_charts` (100-candle window per trade, jsonb) · `candles` (user, symbol, broker day, `bars` jsonb `[minuteOfDay,o,h,l,c,tickVol]`) · `setups` (name, category, note; unique per user by lowercase name). Storage bucket `trade-screenshots` (private, `<user id>/<trade id>/...`).
+`accounts` (platform mt5|manual) · `trades` (unique account_id + external_id) · `ledger_rows` (deal ledger, balances) · `imports` · `trade_journal` (one row per trade; `setup_ids uuid[]`, legacy `setup text`) · `trade_charts` (100-candle window per trade, jsonb) · `candles` (user, symbol, broker day, `bars` jsonb `[minuteOfDay,o,h,l,c,tickVol]`) · `setups` (name, category, note; unique per user by lowercase name) · `sync_keys` (hash only, account, last sync/login/result; revoke = set `revoked_at`). Storage bucket `trade-screenshots` (private, `<user id>/<trade id>/...`).
 
 ## Decisions and domain rules (do not change silently)
 
@@ -64,6 +66,7 @@ Trading journal and analytics web app for day, swing and prop-firm traders. Mult
 - **Per-trade chart window**: smallest timeframe in [1,5,15,30,60,240,1440] where the trade spans <= 40 bars; 100 bars total; 8 candles after the exit; the rest before entry. Alignment guard: entry/exit price must lie inside the 1-minute candle at that time (+-1 min), otherwise the trade is skipped (different price feed / clock).
 - **Live chart boxes** use the final stop/target (user's choice); a stop on the wrong side of entry is not drawn. Account-scoped (the account selected on the dashboard; "All accounts" also available). Higher timeframes are resampled in the browser from 1-minute candles, bucketed on the broker clock (midnight aligned).
 - **Setups**: a trade may have several (entry setup, structure-level setup, timeframe alignment). The Edge "By setup" table counts a trade under each setup.
+- **MT5 sync** never needs a service-role key: `/api/mt5/sync` uses the anon key and the `edgelog_sync` security-definer function, which resolves the key to (user, account) and only inserts (on conflict do nothing) - a synced trade that was already imported from a report is the same row. Balances are computed backwards from the terminal's current balance; deals the EA adds from before `window_from` (to complete a position) are not written to the ledger. Open positions are held back until closed. Synced trades get their snapshot chart built on the trade page from the `candles` table.
 - Never fabricate market data. Price comes only from the user's own MT5 exports.
 
 ## Tests and verification
@@ -79,5 +82,5 @@ Covers the MT5 parser against MetaTrader's own totals, analytics, R fallback, in
 - Live chart: load candles lazily in pieces (a year+ of M1 will be slow), drawing tools, indicators, price-axis scaling
 - Equity curve replay, month mini equity curve on the calendar
 - Hidden/deleted trades list so re-import does not resurrect them
-- Stage 5 AI coach (inputs: trades, journal, setups with rule notes, candles); Stage 4 broker auto-sync; Stage 6 extras
+- Stage 5 AI coach (inputs: trades, journal, setups with rule notes, candles); EA field-test in a real MT5 (compile, WebRequest allow-list, first sync); open positions view; Stage 4b other platforms (cTrader, MT4); Stage 6 extras
 - Housekeeping: set `ignoreBuildErrors` to false in `next.config.mjs` once `npx tsc --noEmit` is clean (the code was written without ever running a full local build); dashboard drawdown is from closed trades so it differs slightly from MT5's

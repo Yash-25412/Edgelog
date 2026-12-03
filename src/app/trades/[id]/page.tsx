@@ -8,7 +8,8 @@ import { rowToTrade } from "@/lib/db";
 import { withFinalStopR } from "@/lib/engine/rfallback";
 import { rowToChart } from "@/lib/charts";
 import { TradeChart } from "@/components/TradeChart";
-import type { ChartWindow } from "@/lib/engine/chartwindow";
+import { chartWindow, type ChartWindow } from "@/lib/engine/chartwindow";
+import { unpackDay, type DayRow } from "@/lib/engine/series";
 import { BUCKET, EMOTIONS, MISTAKES, rowToJournal } from "@/lib/journal";
 import type { Trade } from "@/lib/types";
 import { SetupPicker } from "@/components/SetupPicker";
@@ -85,6 +86,17 @@ export default function TradePage() {
 
       const { data: ch } = await sb.from("trade_charts").select("*").eq("trade_id", id).maybeSingle();
       if (ch) setChart(rowToChart(ch)); // no chart yet, or the table is not created: the page works without it
+      else {
+        // Synced trades have no snapshot: build one from the saved 1-minute candles (5 days before entry for weekends).
+        try {
+          const d0 = new Date(Date.parse(own.openTime.slice(0, 10) + "T00:00:00Z") - 5 * 86400_000).toISOString().slice(0, 10);
+          const d1 = own.closeTime.slice(0, 10);
+          const { data: cd } = await sb.from("candles").select("day, bars").eq("symbol", own.symbol.toUpperCase()).gte("day", d0).lte("day", d1).order("day", { ascending: true });
+          const bars = (cd ?? []).flatMap((r: any) => unpackDay(r.day, r.bars as DayRow[]));
+          const w = bars.length ? chartWindow(own, bars) : null;
+          if (w) setChart(w);
+        } catch { /* candles table missing: no chart */ }
+      }
 
       const { data: j, error: jErr } = await sb.from("trade_journal").select("*").eq("trade_id", id).maybeSingle();
       if (jErr) {

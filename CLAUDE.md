@@ -17,3 +17,5 @@ Read `README.md` first: stack, layout, data model, decisions, backlog. Keep it c
 - `next.config.mjs` ignores type errors on build; still keep `tsc --noEmit` clean apart from missing-package noise.
 - Commit message ends with the Co-Authored-By / Claude-Session lines given by the session. Push to `main` deploys to Vercel.
 - If `npm install` is blocked in the sandbox, verify UI by bundling with Bun and screenshotting with Playwright (see README), and tell the owner what could not be run.
+- SQL migrations can be tested locally: Postgres 16 binaries were available in the sandbox (`/usr/lib/postgresql/16/bin`); stub `auth.users`, `auth.uid()` (from `request.uid`), roles `anon`/`authenticated` and `storage.*`, then run all migrations in order.
+- MQL5 cannot be compiled in the sandbox: say so, and ask the owner to compile `public/EdgeLogSync.mq5` in MetaEditor and send any errors.
