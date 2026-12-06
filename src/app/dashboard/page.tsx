@@ -7,6 +7,7 @@ import { getSupabase } from "@/lib/supabase";
 import { CountUp, Reveal, Ring } from "@/components/Fx";
 import { EquityCurve } from "@/components/EquityCurve";
 import { saveCandleDays } from "@/lib/candlestore";
+import { chartFromCandles, coveredTradeIds } from "@/lib/candlewindow";
 import { TradesTable } from "@/components/TradesTable";
 import { insights } from "@/lib/engine/insights";
 import { rowToChart } from "@/lib/charts";
@@ -206,18 +207,18 @@ export default function Dashboard() {
       for (let from = 0; ; from += 1000) {
         const { data, error } = await sb.from("trade_charts").select("trade_id").range(from, from + 999);
         if (error) {
-          if (!cancelled) setChartIds(null); // table not created yet
-          return;
+          break; // snapshot table not created yet: candles alone still count
         }
         (data ?? []).forEach((r: any) => ids.add(r.trade_id));
         if (!data || data.length < 1000) break;
       }
+      for (const x of await coveredTradeIds(getSupabase(), trades)) ids.add(x);
       if (!cancelled) setChartIds(ids);
     })();
     return () => {
       cancelled = true;
     };
-  }, [ready, chartTick]);
+  }, [ready, chartTick, trades]);
 
   const start = useMemo(() => {
     const pick = selected === "all" ? accounts : accounts.filter((a) => a.id === selected);
@@ -250,7 +251,8 @@ export default function Dashboard() {
   async function loadChart(dbId: string): Promise<ChartWindow | null> {
     if (chartCache.current.has(dbId)) return chartCache.current.get(dbId) ?? null;
     const { data } = await getSupabase().from("trade_charts").select("*").eq("trade_id", dbId).maybeSingle();
-    const c = data ? rowToChart(data) : null;
+    let c = data ? rowToChart(data) : null;
+    if (!c) { const t = trades.find((x) => x.dbId === dbId); if (t) c = await chartFromCandles(getSupabase(), t); }
     chartCache.current.set(dbId, c);
     return c;
   }

@@ -17,7 +17,7 @@ const dmy = (ms: number) => { const d = new Date(ms); return `${d.getUTCDate()} 
 const full = (ms: number) => { const d = new Date(ms); return `${dmy(ms)} ${d.getUTCFullYear()} ${clock(ms)}`; };
 
 export function LiveChart({
-  m1, symbol, trades, selectedId, onSelect, jump, initialTf = 15,
+  m1, symbol, trades, selectedId, onSelect, jump, initialTf = 15, canvasRef,
 }: {
   m1: Series;
   symbol: string;
@@ -26,6 +26,8 @@ export function LiveChart({
   onSelect: (id: string | null) => void;
   jump: Jump | null;
   initialTf?: number;
+  /** Receives the canvas, e.g. to save the chart as a picture. */
+  canvasRef?: { current: HTMLCanvasElement | null };
 }) {
   const [tf, setTf] = useState(initialTf);
   const series = useMemo(() => resample(m1, tf), [m1, tf]);
@@ -49,6 +51,7 @@ export function LiveChart({
   const size = useRef({ w: 800, h: 520 });
   const lastJump = useRef<number | null>(null);
   const [cursor, setCursor] = useState("crosshair");
+  useEffect(() => { if (canvasRef) canvasRef.current = cv.current; });
 
   const draw = () => {
     raf.current = 0;

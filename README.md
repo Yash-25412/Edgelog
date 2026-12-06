@@ -26,7 +26,7 @@ Trading journal and analytics web app for day, swing and prop-firm traders. Mult
 
 ## Deploying from scratch
 
-1. Supabase SQL Editor: run `supabase/migrations/0001_core.sql`, `0002_journal.sql`, `0003_charts.sql`, `0004_candles_setups.sql`, `0005_mt5_sync.sql`, `0006_sync_key_login.sql`, once each, in order.
+1. Supabase SQL Editor: run `supabase/migrations/0001_core.sql`, `0002_journal.sql`, `0003_charts.sql`, `0004_candles_setups.sql`, `0005_mt5_sync.sql`, `0006_sync_key_login.sql`, `0007_sync_dates.sql`, once each, in order.
 2. Vercel environment variables: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (see `.env.example`). Only the public anon key is used.
 3. Supabase Auth > URL configuration: add the Vercel URL. (Turn "Confirm email" back on before real users sign up.)
 4. Push to `main`; Vercel builds.
@@ -54,7 +54,7 @@ Trading journal and analytics web app for day, swing and prop-firm traders. Mult
 
 ## Data model (Postgres, all tables RLS: `user_id = auth.uid()`)
 
-`accounts` (platform mt5|manual) · `trades` (unique account_id + external_id) · `ledger_rows` (deal ledger, balances) · `imports` · `trade_journal` (one row per trade; `setup_ids uuid[]`, legacy `setup text`) · `trade_charts` (100-candle window per trade, jsonb) · `candles` (user, symbol, broker day, `bars` jsonb `[minuteOfDay,o,h,l,c,tickVol]`) · `setups` (name, category, note; unique per user by lowercase name) · `sync_keys` (hash only, `bound_login` = the first MT5 login that used it, others refused, account, last sync/login/result; revoke = set `revoked_at`). Storage bucket `trade-screenshots` (private, `<user id>/<trade id>/...`).
+`accounts` (platform mt5|manual) · `trades` (unique account_id + external_id) · `ledger_rows` (deal ledger, balances) · `imports` · `trade_journal` (one row per trade; `setup_ids uuid[]`, legacy `setup text`) · `trade_charts` (100-candle window per trade, jsonb) · `candles` (user, symbol, broker day, `bars` jsonb `[minuteOfDay,o,h,l,c,tickVol]`) · `setups` (name, category, note; unique per user by lowercase name) · `sync_keys` (hash only, optional `sync_from`/`sync_to` date range applied by `edgelog_sync` (candles kept 5 days before / 2 after), `bound_login` = the first MT5 login that used it, others refused, account, last sync/login/result; revoke = set `revoked_at`). Storage bucket `trade-screenshots` (private, `<user id>/<trade id>/...`).
 
 ## Decisions and domain rules (do not change silently)
 
@@ -66,6 +66,7 @@ Trading journal and analytics web app for day, swing and prop-firm traders. Mult
 - **Per-trade chart window**: smallest timeframe in [1,5,15,30,60,240,1440] where the trade spans <= 40 bars; 100 bars total; 8 candles after the exit; the rest before entry. Alignment guard: entry/exit price must lie inside the 1-minute candle at that time (+-1 min), otherwise the trade is skipped (different price feed / clock).
 - **Live chart boxes** use the final stop/target (user's choice); a stop on the wrong side of entry is not drawn. Account-scoped (the account selected on the dashboard; "All accounts" also available). Higher timeframes are resampled in the browser from 1-minute candles, bucketed on the broker clock (midnight aligned).
 - **Setups**: a trade may have several (entry setup, structure-level setup, timeframe alignment). The Edge "By setup" table counts a trade under each setup.
+- **One chart engine**: the trade page shows the same canvas chart as the Live chart page (`LiveChart`), built from the `candles` table around the trade (5 days before entry, 2 after exit), with full screen and "save this view" (canvas PNG to the journal). The old 100-candle SVG snapshot (`trade_charts`, `TradeChart`) is only a fallback for trades without saved candles. The Trades tab's Chart ✓ means candles cover the trade's entry and exit days, or a snapshot exists.
 - **MT5 sync** never needs a service-role key: `/api/mt5/sync` uses the anon key and the `edgelog_sync` security-definer function, which resolves the key to (user, account) and only inserts (on conflict do nothing) - a synced trade that was already imported from a report is the same row. Balances are computed backwards from the terminal's current balance; deals the EA adds from before `window_from` (to complete a position) are not written to the ledger. Open positions are held back until closed. Synced trades get their snapshot chart built on the trade page from the `candles` table.
 - Never fabricate market data. Price comes only from the user's own MT5 exports.
 

@@ -298,3 +298,4 @@ button.cal-cell:hover .cal-tip, button.cal-cell:focus-visible .cal-tip { display
 .keybox code { font-size: 13px; word-break: break-all; flex: 1; min-width: 200px; }
 .syncdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--muted); }
 .syncdot.on { background: var(--pos); box-shadow: 0 0 8px var(--pos); }
+.range-row td { border-top: 0; padding-top: 0; padding-bottom: 14px; }

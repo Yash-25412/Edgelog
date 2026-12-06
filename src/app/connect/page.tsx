@@ -1,13 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-interface Key { id: string; account_id: string; key_hint: string; created_at: string; revoked_at: string | null; last_sync_at: string | null; last_login: string | null; last_server: string | null; last_result: any }
+interface Key { id: string; account_id: string; key_hint: string; created_at: string; revoked_at: string | null; last_sync_at: string | null; last_login: string | null; last_server: string | null; last_result: any; sync_from?: string | null; sync_to?: string | null }
 
 const ago = (iso: string | null) => {
   if (!iso) return "never";
@@ -74,6 +74,45 @@ export default function ConnectPage() {
     if (e) setError(e.message); else load();
   }
 
+  const [range, setRange] = useState<Record<string, { from: string; to: string }>>({});
+  const rangeOf = (k: Key) => range[k.id] ?? { from: k.sync_from ?? "", to: k.sync_to ?? "" };
+  const setR = (k: Key, p: Partial<{ from: string; to: string }>) => setRange((o) => ({ ...o, [k.id]: { ...rangeOf(k), ...p } }));
+  const [info, setInfo] = useState<string | null>(null);
+
+  async function saveRange(k: Key) {
+    setError(null); setInfo(null);
+    const r = rangeOf(k);
+    if (r.from && r.to && r.to < r.from) return setError("The end date is before the start date.");
+    const { error: e } = await getSupabase().from("sync_keys").update({ sync_from: r.from || null, sync_to: r.to || null }).eq("id", k.id);
+    if (e) return setError(/sync_from|column/i.test(e.message) ? "Run 0007_sync_dates.sql in Supabase first, then try again." : e.message);
+    setInfo(`From now on this key only brings in trades ${r.from ? "from " + r.from : "from the start"} ${r.to ? "to " + r.to : "onwards"}.`);
+    load();
+  }
+
+  async function removeOutside(k: Key) {
+    const r = rangeOf(k);
+    if (!r.from && !r.to) return setError("Set a start or end date first.");
+    const name = accName(k.account_id);
+    if (!window.confirm(`Delete every trade in "${name}" that is outside ${r.from || "the start"} – ${r.to || "today"}? This includes trades imported from Excel, and their journal entries. Candles stay. This cannot be undone.`)) return;
+    setError(null); setInfo(null);
+    const sb = getSupabase();
+    let n = 0;
+    if (r.from) {
+      const a = await sb.from("trades").delete().eq("account_id", k.account_id).lt("open_time", r.from).select("id");
+      if (a.error) return setError(a.error.message);
+      n += a.data?.length ?? 0;
+      await sb.from("ledger_rows").delete().eq("account_id", k.account_id).lt("time", r.from);
+    }
+    if (r.to) {
+      const next = new Date(Date.parse(r.to + "T00:00:00Z") + 86400_000).toISOString().slice(0, 10);
+      const b = await sb.from("trades").delete().eq("account_id", k.account_id).gte("close_time", next).select("id");
+      if (b.error) return setError(b.error.message);
+      n += b.data?.length ?? 0;
+      await sb.from("ledger_rows").delete().eq("account_id", k.account_id).gte("time", next);
+    }
+    setInfo(`Removed ${n} trade${n === 1 ? "" : "s"} outside the range from "${name}".`);
+  }
+
   const accName = (id: string) => accounts.find((a) => a.id === id)?.name ?? "Deleted account";
   const live = keys.filter((k) => !k.revoked_at);
 
@@ -131,13 +170,15 @@ export default function ConnectPage() {
 
       <section className="card">
         <h2>Linked terminals</h2>
+        {info && <div className="notice">{info}</div>}
         {live.length === 0 ? <p className="muted small">No keys yet.</p> : (
           <div className="scroll">
             <table>
               <thead><tr><th>Account</th><th>Key</th><th>MT5 login</th><th>Last sync</th><th>Last result</th><th></th></tr></thead>
               <tbody>
                 {live.map((k) => (
-                  <tr key={k.id}>
+                  <Fragment key={k.id}>
+                  <tr>
                     <td>{accName(k.account_id)}</td>
                     <td className="muted">…{k.key_hint}</td>
                     <td>{k.last_login ? `${k.last_login} · ${k.last_server ?? ""}` : <span className="muted">waiting for first sync</span>}</td>
@@ -145,12 +186,24 @@ export default function ConnectPage() {
                     <td className="small muted">{k.last_result ? `${k.last_result.trades_added ?? 0} new trades, ${k.last_result.candle_days ?? 0} candle days, ${k.last_result.open_positions ?? 0} open` : "–"}</td>
                     <td><button className="link danger" onClick={() => revoke(k)}>Stop syncing</button></td>
                   </tr>
+                  <tr className="range-row">
+                    <td colSpan={6}>
+                      <div className="row" style={{ alignItems: "end" }}>
+                        <span className="small">Only bring in trades between</span>
+                        <label>From<input type="date" value={rangeOf(k).from} onChange={(e) => setR(k, { from: e.target.value })} /></label>
+                        <label>To (optional)<input type="date" value={rangeOf(k).to} onChange={(e) => setR(k, { to: e.target.value })} /></label>
+                        <button onClick={() => saveRange(k)}>Save dates</button>
+                        <button className="link danger" onClick={() => removeOutside(k)}>Remove trades already synced outside these dates</button>
+                      </div>
+                    </td>
+                  </tr>
+                  </Fragment>
                 ))}
               </tbody>
             </table>
           </div>
         )}
-        <p className="muted small">Green = synced in the last 20 minutes. Trades appear on the dashboard when they close. Open positions are not shown until they close.</p>
+        <p className="muted small">Dates are broker days. Empty = no limit. Green = synced in the last 20 minutes. Trades appear on the dashboard when they close. Open positions are not shown until they close.</p>
       </section>
     </div>
   );

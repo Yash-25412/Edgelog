@@ -8,6 +8,9 @@ import { rowToTrade } from "@/lib/db";
 import { withFinalStopR } from "@/lib/engine/rfallback";
 import { rowToChart } from "@/lib/charts";
 import { TradeChart } from "@/components/TradeChart";
+import { LiveChart } from "@/components/LiveChart";
+import { loadCandleBars, tradeCandleRange } from "@/lib/candlewindow";
+import { seriesFromBars, type Series } from "@/lib/engine/series";
 import { chartWindow, type ChartWindow } from "@/lib/engine/chartwindow";
 import { unpackDay, type DayRow } from "@/lib/engine/series";
 import { BUCKET, EMOTIONS, MISTAKES, rowToJournal } from "@/lib/journal";
@@ -60,6 +63,17 @@ export default function TradePage() {
   const [message, setMessage] = useState<{ kind: "ok" | "bad"; text: string } | null>(null);
   const dirty = useRef(false);
   const svgRef = useRef<SVGSVGElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [m1, setM1] = useState<Series | null>(null);
+  const [nearby, setNearby] = useState<Trade[]>([]);
+  const [full, setFull] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
+  useEffect(() => {
+    if (!full) return;
+    const k = (e: KeyboardEvent) => e.key === "Escape" && setFull(false);
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [full]);
   const [chart, setChart] = useState<ChartWindow | null>(null);
   const [savingChart, setSavingChart] = useState(false);
 
@@ -85,18 +99,13 @@ export default function TradePage() {
       setTrade(adj.find((t) => t.externalId === own.externalId) ?? own);
 
       const { data: ch } = await sb.from("trade_charts").select("*").eq("trade_id", id).maybeSingle();
-      if (ch) setChart(rowToChart(ch)); // no chart yet, or the table is not created: the page works without it
-      else {
-        // Synced trades have no snapshot: build one from the saved 1-minute candles (5 days before entry for weekends).
-        try {
-          const d0 = new Date(Date.parse(own.openTime.slice(0, 10) + "T00:00:00Z") - 5 * 86400_000).toISOString().slice(0, 10);
-          const d1 = own.closeTime.slice(0, 10);
-          const { data: cd } = await sb.from("candles").select("day, bars").eq("symbol", own.symbol.toUpperCase()).gte("day", d0).lte("day", d1).order("day", { ascending: true });
-          const bars = (cd ?? []).flatMap((r: any) => unpackDay(r.day, r.bars as DayRow[]));
-          const w = bars.length ? chartWindow(own, bars) : null;
-          if (w) setChart(w);
-        } catch { /* candles table missing: no chart */ }
-      }
+      // The chart: all saved candles around the trade, shown with the same chart as the Live chart page.
+      const range = tradeCandleRange(own);
+      const bars = await loadCandleBars(sb, own.symbol, range.from, range.to);
+      if (bars.length && bars[0].time <= own.openTime && bars[bars.length - 1].time.slice(0, 16) >= own.closeTime.slice(0, 16)) {
+        setM1(seriesFromBars(bars));
+        setNearby(adj.filter((t) => t.closeTime >= range.from && t.openTime <= range.to + "T23:59:59"));
+      } else if (ch) setChart(rowToChart(ch)); // older trades: the saved snapshot, if any
 
       const { data: j, error: jErr } = await sb.from("trade_journal").select("*").eq("trade_id", id).maybeSingle();
       if (jErr) {
@@ -240,6 +249,26 @@ export default function TradePage() {
 
   async function saveChartToJournal() {
     const svg = svgRef.current;
+    if (canvasRef.current && userId) {
+      setSavingChart(true);
+      setMessage(null);
+      try {
+        const blob = await new Promise<Blob | null>((resolve) => canvasRef.current!.toBlob(resolve, "image/png"));
+        if (!blob) throw new Error("Could not turn the chart into an image.");
+        const path = `${userId}/${id}/chart.png`;
+        const { error } = await getSupabase().storage.from(BUCKET).upload(path, blob, { contentType: "image/png", upsert: true });
+        if (error) throw new Error(error.message);
+        const next = form.screenshots.includes(path) ? form.screenshots : [path, ...form.screenshots];
+        setForm((f) => ({ ...f, screenshots: next }));
+        await save({ screenshots: next });
+        setMessage({ kind: "ok", text: "Chart saved to this trade's screenshots, exactly as it is on screen." });
+      } catch (e) {
+        setMessage({ kind: "bad", text: e instanceof Error ? e.message : "Could not save the chart." });
+      } finally {
+        setSavingChart(false);
+      }
+      return;
+    }
     if (!svg || !userId) return;
     setSavingChart(true);
     setMessage(null);
@@ -329,17 +358,23 @@ export default function TradePage() {
         <div className="chart-head">
           <h2>Chart</h2>
           <button type="button" className="danger" onClick={deleteThisTrade}>Delete trade</button>
-          {chart && !journalMissing && (
+          {(chart || m1) && !journalMissing && (
             <button type="button" onClick={saveChartToJournal} disabled={savingChart}>
-              {savingChart ? "Saving…" : "Save chart to journal screenshots"}
+              {savingChart ? "Saving…" : "Save this view to journal screenshots"}
             </button>
           )}
         </div>
-        {chart ? (
+        {m1 ? (
+          <div className={"lc-wrap" + (full ? " lc-full" : "")}>
+            <button type="button" className="chart-expand" onClick={() => setFull((v) => !v)}>{full ? "✕ Close (Esc)" : "⛶ Full screen"}</button>
+            <LiveChart m1={m1} symbol={trade.symbol} trades={nearby.length ? nearby : [trade]} selectedId={picked ?? trade.dbId ?? null} onSelect={setPicked} jump={{ id: trade.dbId ?? trade.externalId, n: 1 }} canvasRef={canvasRef} />
+            <p className="muted small">Framed on this trade with the run-up before it. Pan, zoom or change timeframe, then save the view you want to keep.</p>
+          </div>
+        ) : chart ? (
           <TradeChart trade={trade} chart={chart} svgRef={svgRef} />
         ) : (
           <p className="muted small">
-            No candles for this trade yet. On the dashboard, open <b>Import trades</b> and add your MT5 one-minute bars file, or paste your own
+            No candles cover this trade yet. Connect MT5 (it sends candles from now on), or on the dashboard open <b>Import trades</b> and add an MT5 one-minute bars file covering these dates, or paste your own
             screenshot in the journal below.
           </p>
         )}
