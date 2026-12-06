@@ -75,7 +75,9 @@ export default function ConnectPage() {
   }
 
   const [range, setRange] = useState<Record<string, { from: string; to: string }>>({});
-  const rangeOf = (k: Key) => range[k.id] ?? { from: k.sync_from ?? "", to: k.sync_to ?? "" };
+  // stored as broker time without a zone; the input wants "YYYY-MM-DDTHH:mm"
+  const toInput = (v: string | null | undefined) => (v ? (v.length === 10 ? v + "T00:00" : v.replace(" ", "T").slice(0, 16)) : "");
+  const rangeOf = (k: Key) => range[k.id] ?? { from: toInput(k.sync_from), to: toInput(k.sync_to) };
   const setR = (k: Key, p: Partial<{ from: string; to: string }>) => setRange((o) => ({ ...o, [k.id]: { ...rangeOf(k), ...p } }));
   const [info, setInfo] = useState<string | null>(null);
 
@@ -83,9 +85,16 @@ export default function ConnectPage() {
     setError(null); setInfo(null);
     const r = rangeOf(k);
     if (r.from && r.to && r.to < r.from) return setError("The end date is before the start date.");
-    const { error: e } = await getSupabase().from("sync_keys").update({ sync_from: r.from || null, sync_to: r.to || null }).eq("id", k.id);
-    if (e) return setError(/sync_from|column/i.test(e.message) ? "Run 0007_sync_dates.sql in Supabase first, then try again." : e.message);
-    setInfo(`From now on this key only brings in trades ${r.from ? "from " + r.from : "from the start"} ${r.to ? "to " + r.to : "onwards"}.`);
+    const { data: saved, error: e } = await getSupabase().from("sync_keys")
+      .update({ sync_from: r.from ? r.from + ":00" : null, sync_to: r.to ? r.to + ":59" : null }).eq("id", k.id).select("sync_from, sync_to");
+    if (e) return setError(/sync_from|column/i.test(e.message) ? "Run 0007_sync_dates.sql and 0008_sync_times.sql in Supabase first, then try again." : e.message);
+    // before 0008 the columns hold dates only and Postgres silently drops the time
+    const row = saved?.[0];
+    if (row && ((r.from && String(row.sync_from).length === 10) || (r.to && String(row.sync_to).length === 10))) {
+      return setError("Saved as dates only. Run 0008_sync_times.sql in Supabase, then click Save again to keep the times.");
+    }
+    const nice = (v: string) => v.replace("T", " ");
+    setInfo(`From now on this key only brings in trades opened ${r.from ? "at or after " + nice(r.from) : "any time"} and closed ${r.to ? "by " + nice(r.to) : "any time"} (broker time).`);
     load();
   }
 
@@ -93,22 +102,23 @@ export default function ConnectPage() {
     const r = rangeOf(k);
     if (!r.from && !r.to) return setError("Set a start or end date first.");
     const name = accName(k.account_id);
-    if (!window.confirm(`Delete every trade in "${name}" that is outside ${r.from || "the start"} – ${r.to || "today"}? This includes trades imported from Excel, and their journal entries. Candles stay. This cannot be undone.`)) return;
+    if (!window.confirm(`Delete every trade in "${name}" that is outside ${r.from ? r.from.replace("T", " ") : "the start"} – ${r.to ? r.to.replace("T", " ") : "now"}? This includes trades imported from Excel, and their journal entries. Candles stay. This cannot be undone.`)) return;
     setError(null); setInfo(null);
     const sb = getSupabase();
     let n = 0;
     if (r.from) {
-      const a = await sb.from("trades").delete().eq("account_id", k.account_id).lt("open_time", r.from).select("id");
+      const from = r.from + ":00";
+      const a = await sb.from("trades").delete().eq("account_id", k.account_id).lt("open_time", from).select("id");
       if (a.error) return setError(a.error.message);
       n += a.data?.length ?? 0;
-      await sb.from("ledger_rows").delete().eq("account_id", k.account_id).lt("time", r.from);
+      await sb.from("ledger_rows").delete().eq("account_id", k.account_id).lt("time", from);
     }
     if (r.to) {
-      const next = new Date(Date.parse(r.to + "T00:00:00Z") + 86400_000).toISOString().slice(0, 10);
-      const b = await sb.from("trades").delete().eq("account_id", k.account_id).gte("close_time", next).select("id");
+      const to = r.to + ":59";
+      const b = await sb.from("trades").delete().eq("account_id", k.account_id).gt("close_time", to).select("id");
       if (b.error) return setError(b.error.message);
       n += b.data?.length ?? 0;
-      await sb.from("ledger_rows").delete().eq("account_id", k.account_id).gte("time", next);
+      await sb.from("ledger_rows").delete().eq("account_id", k.account_id).gt("time", to);
     }
     setInfo(`Removed ${n} trade${n === 1 ? "" : "s"} outside the range from "${name}".`);
   }
@@ -190,8 +200,8 @@ export default function ConnectPage() {
                     <td colSpan={6}>
                       <div className="row" style={{ alignItems: "end" }}>
                         <span className="small">Only bring in trades between</span>
-                        <label>From<input type="date" value={rangeOf(k).from} onChange={(e) => setR(k, { from: e.target.value })} /></label>
-                        <label>To (optional)<input type="date" value={rangeOf(k).to} onChange={(e) => setR(k, { to: e.target.value })} /></label>
+                        <label>From (broker time)<input type="datetime-local" value={rangeOf(k).from} onChange={(e) => setR(k, { from: e.target.value })} /></label>
+                        <label>To (optional)<input type="datetime-local" value={rangeOf(k).to} onChange={(e) => setR(k, { to: e.target.value })} /></label>
                         <button onClick={() => saveRange(k)}>Save dates</button>
                         <button className="link danger" onClick={() => removeOutside(k)}>Remove trades already synced outside these dates</button>
                       </div>
@@ -203,7 +213,7 @@ export default function ConnectPage() {
             </table>
           </div>
         )}
-        <p className="muted small">Dates are broker days. Empty = no limit. Green = synced in the last 20 minutes. Trades appear on the dashboard when they close. Open positions are not shown until they close.</p>
+        <p className="muted small">Times are your broker&apos;s server time (the clock in MT5&apos;s Market Watch), the same clock as your trade times. A trade is kept if it opened at or after From and closed at or before To. Empty = no limit. Green = synced in the last 20 minutes. Trades appear on the dashboard when they close. Open positions are not shown until they close.</p>
       </section>
     </div>
   );

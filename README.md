@@ -26,7 +26,7 @@ Trading journal and analytics web app for day, swing and prop-firm traders. Mult
 
 ## Deploying from scratch
 
-1. Supabase SQL Editor: run `supabase/migrations/0001_core.sql`, `0002_journal.sql`, `0003_charts.sql`, `0004_candles_setups.sql`, `0005_mt5_sync.sql`, `0006_sync_key_login.sql`, `0007_sync_dates.sql`, once each, in order.
+1. Supabase SQL Editor: run `supabase/migrations/0001_core.sql`, `0002_journal.sql`, `0003_charts.sql`, `0004_candles_setups.sql`, `0005_mt5_sync.sql`, `0006_sync_key_login.sql`, `0007_sync_dates.sql`, `0008_sync_times.sql`, once each, in order.
 2. Vercel environment variables: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (see `.env.example`). Only the public anon key is used.
 3. Supabase Auth > URL configuration: add the Vercel URL. (Turn "Confirm email" back on before real users sign up.)
 4. Push to `main`; Vercel builds.
@@ -54,7 +54,7 @@ Trading journal and analytics web app for day, swing and prop-firm traders. Mult
 
 ## Data model (Postgres, all tables RLS: `user_id = auth.uid()`)
 
-`accounts` (platform mt5|manual) · `trades` (unique account_id + external_id) · `ledger_rows` (deal ledger, balances) · `imports` · `trade_journal` (one row per trade; `setup_ids uuid[]`, legacy `setup text`) · `trade_charts` (100-candle window per trade, jsonb) · `candles` (user, symbol, broker day, `bars` jsonb `[minuteOfDay,o,h,l,c,tickVol]`) · `setups` (name, category, note; unique per user by lowercase name) · `sync_keys` (hash only, optional `sync_from`/`sync_to` date range applied by `edgelog_sync` (candles kept 5 days before / 2 after), `bound_login` = the first MT5 login that used it, others refused, account, last sync/login/result; revoke = set `revoked_at`). Storage bucket `trade-screenshots` (private, `<user id>/<trade id>/...`).
+`accounts` (platform mt5|manual) · `trades` (unique account_id + external_id) · `ledger_rows` (deal ledger, balances) · `imports` · `trade_journal` (one row per trade; `setup_ids uuid[]`, legacy `setup text`) · `trade_charts` (100-candle window per trade, jsonb) · `candles` (user, symbol, broker day, `bars` jsonb `[minuteOfDay,o,h,l,c,tickVol]`) · `setups` (name, category, note; unique per user by lowercase name) · `sync_keys` (hash only, optional `sync_from`/`sync_to` broker-time range (timestamps since 0008; a trade is kept if opened >= from and closed <= to) applied by `edgelog_sync` (candles kept 5 days before / 2 after), `bound_login` = the first MT5 login that used it, others refused, account, last sync/login/result; revoke = set `revoked_at`). Storage bucket `trade-screenshots` (private, `<user id>/<trade id>/...`).
 
 ## Decisions and domain rules (do not change silently)
 
