@@ -124,7 +124,7 @@ export default function ConnectPage() {
           <li>
             <b>Attach it</b>: open the chart of the symbol you trade (e.g. XAUUSD), drag <b>EdgeLogSync</b> onto it (it never trades, so <b>Allow Algo Trading</b> can stay off). In the <b>Inputs</b> tab paste the key into <b>InpKey</b> and this into <b>InpUrl</b>:
             <div className="keybox"><code>{syncUrl}</code><button onClick={() => copy(syncUrl, "url")}>{copied === "url" ? "Copied ✓" : "Copy"}</button></div>
-            Click OK. The chart&apos;s top-left corner shows &quot;EdgeLog Sync&quot; and the result of each sync. The first sync sends up to a year of trades and 30 days of candles.
+            Click OK. One key works for one MT5 account: if you switch accounts in MT5, make a second key for the other account and paste it in. The chart&apos;s top-left corner shows &quot;EdgeLog Sync&quot; and the result of each sync. The first sync sends up to a year of trades and 30 days of candles.
           </li>
         </ol>
       </section>

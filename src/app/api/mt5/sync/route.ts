@@ -60,6 +60,7 @@ export async function POST(req: Request) {
     p_candles: days,
   });
   if (error) {
+    if (/another MT5 account/i.test(error.message)) return json({ error: "This key belongs to a different MT5 account. Make a separate key on EdgeLog's Connect MT5 page for this account." }, 403);
     if (/invalid sync key/i.test(error.message)) return json({ error: "Sync key not recognised or revoked. Make a new one on EdgeLog's Connect MT5 page." }, 401);
     if (/edgelog_sync|function/i.test(error.message)) return json({ error: "EdgeLog's database is not set up for sync yet (run 0005_mt5_sync.sql)." }, 503);
     return json({ error: error.message }, 500);
