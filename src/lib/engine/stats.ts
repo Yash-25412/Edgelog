@@ -151,3 +151,15 @@ export function equityCurve(startingBalance: number, trades: Trade[]): CurvePoin
     return { time: t.closeTime, balance: bal, tradeId: t.externalId };
   });
 }
+
+/**
+ * Balance just before a deal. Called with the account's earliest TRADE deal (entry or exit, not a deposit)
+ * it gives the starting point of the closed-trade equity curve: after the initial deposit when the full
+ * history is synced, or wherever a report begins. It stays right when older history arrives later,
+ * because the earliest trade deal moves back with it.
+ */
+export function balanceBefore(first: Pick<LedgerRow, "balance" | "profit" | "commission" | "fee" | "swap" | "kind">): number {
+  // a credit does not move the balance in MT5
+  if (first.kind === "credit") return first.balance;
+  return r2(first.balance - first.profit - first.commission - first.fee - first.swap);
+}

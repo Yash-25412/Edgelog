@@ -21,7 +21,7 @@ import { chartToRow } from "@/lib/charts";
 import { rowToTrade, tradeToRow } from "@/lib/db";
 import { withFinalStopR } from "@/lib/engine/rfallback";
 import { buildManualTrade } from "@/lib/manual";
-import { summarize, drawdown, equityCurve } from "@/lib/engine/stats";
+import { summarize, drawdown, equityCurve, balanceBefore } from "@/lib/engine/stats";
 import type { Trade } from "@/lib/types";
 import { duration, money, num2, pct, shortStamp } from "@/lib/format";
 
@@ -119,6 +119,14 @@ export default function Dashboard() {
     const list: Account[] = (data ?? []).map((a: any) => ({
       ...a,
       starting_balance: a.starting_balance === null ? null : Number(a.starting_balance),
+    }));
+    // The curve starts at the balance before the earliest trade deal we hold (MT5's own balance history).
+    // The saved starting_balance is only a fallback (manual accounts, or no balance history yet).
+    await Promise.all(list.map(async (a) => {
+      const { data: first } = await sb.from("ledger_rows").select("kind, balance, profit, commission, fee, swap")
+        .eq("account_id", a.id).in("kind", ["entry", "exit"]).order("time", { ascending: true }).order("deal_id", { ascending: true }).limit(1);
+      const f = first?.[0];
+      if (f) a.starting_balance = balanceBefore({ kind: f.kind, balance: Number(f.balance), profit: Number(f.profit), commission: Number(f.commission), fee: Number(f.fee), swap: Number(f.swap) });
     }));
     setAccounts(list);
     setReady(true);

@@ -126,3 +126,11 @@ test("importing the same report twice yields identical ids (idempotent)", () => 
   const again = parseMt5Report(rows);
   assert.deepEqual(again.trades.map((t) => t.externalId), report.trades.map((t) => t.externalId));
 });
+
+import { balanceBefore } from "../src/lib/engine/stats.ts";
+test("starting balance comes from the earliest deal held, so older history moves it back", () => {
+  assert.equal(balanceBefore(report.ledger[0]), report.startingBalance); // report alone: 5049.30
+  // an older first trade (after a 5,000 deposit) moves the start back to 5,000
+  assert.equal(balanceBefore({ kind: "exit", balance: 5012.4, profit: 12.5, commission: -0.1, fee: 0, swap: 0 }), 5000);
+  assert.equal(balanceBefore({ kind: "credit", balance: 5000, profit: 300, commission: 0, fee: 0, swap: 0 }), 5000);
+});
