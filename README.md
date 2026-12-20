@@ -6,7 +6,7 @@ Trading journal and analytics web app for day, swing and prop-firm traders. Mult
 
 **Repo:** github.com/Yash-25412/Edgelog · **Owner:** Yash (not a developer: give literal, click-by-click steps for GitHub / Supabase / Vercel).
 
-> Future sessions: read this file and `CLAUDE.md` first. Update the "Status", "Backlog" and "Decisions" sections whenever you ship something.
+> **AI assistants / new developers: start here.** Read this file top to bottom, then `AGENTS.md` (how to work with the owner, engineering rules, how to verify). Then `supabase/migrations/` in order (the full schema) and `tests/` (the domain rules as executable examples). Update the "Status", "Backlog" and "Decisions" sections in the same commit as any change.
 
 ## Status
 
@@ -16,11 +16,11 @@ Trading journal and analytics web app for day, swing and prop-firm traders. Mult
 | 1 | MT5 report import (xlsx), trade engine, schema | Done. Reconciles exactly with MetaTrader's own totals |
 | 2 | Dashboard: KPIs, interactive equity curve, calendar, account switcher | Done |
 | 3 | Journal + analytics (edge tab) | Done |
-| 3b | Per-trade 100-candle chart from the user's own MT5 1-minute bars | Done. Level marking deliberately not built (needs the user's strategy first) |
+| 3b | Per-trade chart | Done. Now the same canvas chart as the Live chart, framed on the trade and built from the `candles` table; the old 100-candle SVG snapshot is only a fallback. Level marking deliberately not built (needs the user's strategy rules first) |
 | 3c | **Live chart**: all candles, timeframes 1m-1D, long/short boxes, jump from trades list | Done (needs `0004` SQL) |
 | 3d | **Setups list**: editable, grouped, rule notes, several per trade | Done (needs `0004` SQL) |
 | 3e | Manual trade entry, delete trade, filters + hover preview on Trades tab, animated dashboard | Done |
-| 4 | **MT5 auto-sync**: EdgeLogSync.mq5 expert advisor in the user's terminal posts closed deals + 1-minute candles to `/api/mt5/sync` with a per-account sync key | Built (needs `0005` SQL). Server + SQL tested; the EA itself not yet compiled/run in MT5 |
+| 4 | **MT5 auto-sync**: EdgeLogSync.mq5 expert advisor in the user's terminal posts closed deals + 1-minute candles to `/api/mt5/sync` with a per-account sync key; per-key date-time range; key bound to one MT5 login | Done and live (0005-0008). Compiled and syncing in the owner's MT5 (Dec 2026). Does not work from MT5 mobile apps (they cannot run EAs); a cloud bridge (e.g. MetaApi with the investor password) was discussed for phone-only users, not built |
 | 5 | AI coach (explains numbers computed in code; will read the journal, setups, candles and trades) | Not started |
 | 6 | X-factor features | Not started |
 
