@@ -88,10 +88,10 @@ test("groupBySortOrder follows the strategy's own order", () => {
   const g = groupBySortOrder([
     { category: "Trigger", sortOrder: 5, name: "Sweep" },
     { category: "Level", sortOrder: 1, name: "A+" },
-    { category: "Level", sortOrder: 2, name: "TJL-1" },
+    { category: "Level", sortOrder: 2, name: "Level B" },
     { category: "Trigger", sortOrder: 5, name: "FVG" },
   ]);
-  assert.deepEqual(g.map((x) => [x.category, x.items.map((i) => i.name)]), [["Level", ["A+", "TJL-1"]], ["Trigger", ["FVG", "Sweep"]]]);
+  assert.deepEqual(g.map((x) => [x.category, x.items.map((i) => i.name)]), [["Level", ["A+", "Level B"]], ["Trigger", ["FVG", "Sweep"]]]);
 });
 
 test("search matches every word anywhere in the setup", () => {
@@ -102,7 +102,7 @@ test("search matches every word anywhere in the setup", () => {
 });
 
 test("packImageName makes safe, typed file names", () => {
-  assert.equal(packImageName("A+ (TJL-2) bounce!", 3, "image/png"), "images/a-tjl-2-bounce-3.png");
+  assert.equal(packImageName("A+ (L-2) bounce!", 3, "image/png"), "images/a-l-2-bounce-3.png");
   assert.equal(packImageName("***", 1, "image/jpeg"), "images/image-1.jpg");
   assert.ok(safePackPath(packImageName("x", 1, "image/webp")));
 });

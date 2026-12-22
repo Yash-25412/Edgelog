@@ -134,14 +134,14 @@ export function SetupPanel({
         {editing ? (
           <div className="sheet-form">
             <div className="row2">
-              <label>Name<input value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} placeholder="e.g. A+ (TJL-2) level" /></label>
+              <label>Name<input value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} placeholder="e.g. Double bottom at support" /></label>
               <label>Group
                 <input list="setup-groups" value={d.category} onChange={(e) => setD({ ...d, category: e.target.value })} />
                 <datalist id="setup-groups">{categories.map((c) => <option key={c} value={c} />)}</datalist>
               </label>
             </div>
             <label>What it is<textarea rows={3} value={d.description} onChange={(e) => setD({ ...d, description: e.target.value })} placeholder="One or two sentences. This is also the hint shown when you tag a trade." /></label>
-            <LinesEditor label="Checklist: what must be true" value={d.conditions} onChange={(v) => setD({ ...d, conditions: v })} placeholder="e.g. The confirmed low has not been broken" />
+            <LinesEditor label="Checklist: what must be true" value={d.conditions} onChange={(v) => setD({ ...d, conditions: v })} placeholder="e.g. Price closed back above the level" />
             <label>Entry<textarea rows={2} value={d.entry} onChange={(e) => setD({ ...d, entry: e.target.value })} /></label>
             <label>Stop loss<textarea rows={2} value={d.stop} onChange={(e) => setD({ ...d, stop: e.target.value })} /></label>
             <label>Target<textarea rows={2} value={d.target} onChange={(e) => setD({ ...d, target: e.target.value })} /></label>
