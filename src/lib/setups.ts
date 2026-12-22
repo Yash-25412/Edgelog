@@ -5,12 +5,14 @@ export interface Setup {
   name: string;
   category: string;
   note: string | null;
+  /** The setup's checklist (Strategy area, 0009). Empty before that migration. */
+  conditions?: string[];
 }
 
 /** Suggested groups. Free text in the database, so you can invent your own. */
 export const CATEGORIES = ["Entry", "Structure", "Alignment"];
 
-export const rowToSetup = (r: any): Setup => ({ id: r.id, name: r.name, category: r.category || "Entry", note: r.note ?? null });
+export const rowToSetup = (r: any): Setup => ({ id: r.id, name: r.name, category: r.category || "Entry", note: r.note ?? null, conditions: r.conditions ?? [] });
 
 /** Setups grouped by category, categories in a stable order (suggested ones first), names A to Z. */
 export function groupSetups(list: Setup[]): { category: string; items: Setup[] }[] {

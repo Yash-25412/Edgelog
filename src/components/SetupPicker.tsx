@@ -6,7 +6,7 @@ import { groupSetups, type Setup } from "@/lib/setups";
 export function SetupPicker({ setups, value, onChange }: { setups: Setup[]; value: string[]; onChange: (ids: string[]) => void }) {
   if (!setups.length) return <p className="muted small">No setups in your list yet. Use “Manage setups” to add some.</p>;
   const toggle = (id: string) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
-  const chosen = setups.filter((s) => value.includes(s.id) && s.note);
+  const chosen = setups.filter((s) => value.includes(s.id) && (s.note || s.conditions?.length));
   return (
     <div className="sp">
       {groupSetups(setups).map((g) => (
@@ -23,7 +23,12 @@ export function SetupPicker({ setups, value, onChange }: { setups: Setup[]; valu
       ))}
       {chosen.length > 0 && (
         <ul className="sp-rules">
-          {chosen.map((s) => <li key={s.id}><b>{s.name}:</b> <span className="muted">{s.note}</span></li>)}
+          {chosen.map((s) => (
+            <li key={s.id}>
+              <b>{s.name}:</b> <span className="muted">{s.note}</span>
+              {s.conditions && s.conditions.length > 0 && <ul className="check sm">{s.conditions.map((c, i) => <li key={i}>{c}</li>)}</ul>}
+            </li>
+          ))}
         </ul>
       )}
     </div>

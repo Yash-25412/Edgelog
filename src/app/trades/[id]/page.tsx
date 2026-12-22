@@ -398,7 +398,10 @@ export default function TradePage() {
           <div className="field-block">
             <div className="fb-head">
               <span>Setups <span className="muted small">(pick all that apply)</span></span>
-              <button type="button" className="link" onClick={() => setManageOpen((v) => !v)}>{manageOpen ? "Close list" : "Manage setups"}</button>
+              <span>
+                <Link href="/strategy#setups" className="small">Open strategy →</Link>
+                <button type="button" className="link" onClick={() => setManageOpen((v) => !v)}>{manageOpen ? "Close list" : "Manage setups"}</button>
+              </span>
             </div>
             {setupsReady ? (
               <SetupPicker setups={setupList} value={form.setupIds} onChange={(ids) => update({ setupIds: ids })} />

@@ -436,7 +436,7 @@ export default function Dashboard() {
             ))}
           </select>
           <Link href="/chart" className="linkbtn">📈 Live chart</Link>
-          <Link href="/setups" className="linkbtn">Setups</Link>
+          <Link href="/strategy" className="linkbtn">Strategy</Link>
           <Link href="/connect" className="linkbtn">Connect MT5</Link>
           <button className="primary" onClick={() => setShowManual((v) => !v)}>{showManual ? "Close" : "+ Log a trade"}</button>
           <button onClick={() => setShowImport((v) => !v)}>{showImport ? "Close import" : "Import trades"}</button>
