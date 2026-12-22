@@ -44,6 +44,27 @@ export default function StrategyPage() {
   const [flash, setFlash] = useState<number | null>(null);
   const packRef = useRef<HTMLInputElement>(null);
 
+  // Picture links are signed for an hour. Reuse a link while it is fresh, so images do not reload
+  // (and flicker) every time the page data is refreshed after an edit; re-sign only new or ageing ones.
+  const signed = useRef(new Map<string, { url: string; at: number }>());
+  const signFresh = useCallback(async (paths: string[]) => {
+    const now = Date.now();
+    const wanted = [...new Set(paths.filter(Boolean))];
+    const stale = wanted.filter((p) => { const c = signed.current.get(p); return !c || now - c.at > 45 * 60_000; });
+    if (stale.length) {
+      const got = await signedUrls(getSupabase(), stale);
+      for (const [p, url] of Object.entries(got)) signed.current.set(p, { url, at: now });
+    }
+    const out: Record<string, string> = {};
+    for (const p of wanted) { const c = signed.current.get(p); if (c) out[p] = c.url; }
+    setUrls((cur) => (JSON.stringify(cur) === JSON.stringify(out) ? cur : out));
+  }, []);
+
+  // reloadSetups tells the rest of the app (the review screen's setup picker) that setups changed.
+  // Kept in a ref so this page's loader never depends on it.
+  const reloadSetupsRef = useRef(reloadSetups);
+  reloadSetupsRef.current = reloadSetups;
+
   const load = useCallback(async (openId?: string | null) => {
     const sb = getSupabase();
     const { data: s } = await sb.auth.getSession();
@@ -58,9 +79,10 @@ export default function StrategyPage() {
     else if (res.error) setError(res.error);
     if (!res.data) return setData({ strategies: [], rules: [], setups: [], shots: [] });
     setMissing(null);
+    setError(null);
     setData(res.data);
-    reloadSetups();
-    setUrls(await signedUrls(sb, [...res.data.shots.map((x) => x.path), ...res.data.rules.map((r) => r.figurePath ?? "")]));
+    reloadSetupsRef.current();
+    await signFresh([...res.data.shots.map((x) => x.path), ...res.data.rules.map((r) => r.figurePath ?? "")]);
     setActiveId((cur) => {
       const ids = res.data!.strategies.map((x) => x.id);
       if (cur && ids.includes(cur)) return cur;
@@ -68,13 +90,20 @@ export default function StrategyPage() {
       return saved && ids.includes(saved) ? saved : ids[0] ?? null;
     });
     if (openId !== undefined) setOpenSetup(openId ? res.data.setups.find((x) => x.id === openId) ?? null : null);
-  }, [router, reloadSetups]);
+  }, [router, signFresh]);
 
+  // keep links valid when the page stays open for hours
+  useEffect(() => {
+    const t = setInterval(() => { signFresh([...signed.current.keys()]); }, 10 * 60_000);
+    return () => clearInterval(t);
+  }, [signFresh]);
+
+  // first load, once
   useEffect(() => {
     const h = window.location.hash.replace("#", "") as Tab;
     if (TABS.some((t) => t.id === h)) setTab(h);
     load();
-  }, [load]);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ?setup=<id> opens that setup (links from a trade's journal)
   useEffect(() => {

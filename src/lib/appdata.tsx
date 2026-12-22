@@ -234,6 +234,12 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   }, [ready, tradesLoading, chartTick]);
 
   const selectAccount = useCallback((id: string) => { setSelected(id); remember("edgelog.account", id); }, []);
+  // Stable functions: pages may list them as effect dependencies, so they must not change between renders
+  // (a new function each render made the Strategy page reload in a loop).
+  const refreshCharts = useCallback(() => setChartTick((n) => n + 1), []);
+  const reloadTrades = useCallback(() => setTradeTick((n) => n + 1), []);
+  const reloadJournal = useCallback(() => setJournalTick((n) => n + 1), []);
+  const reloadSetups = useCallback(() => setSetupTick((n) => n + 1), []);
 
   const saveDayNote = useCallback(async (day: string, patch: Partial<Pick<DayNote, "plan" | "lesson">>) => {
     const cur = dayNotes.get(day) ?? { day, plan: null, lesson: null };
@@ -266,11 +272,11 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     account: accounts.find((a) => a.id === selected) ?? null,
     trades, tradesLoading, error, setError, journal, journalReady, setups, setupNames, setupsReady, has0010, dayNotes, saveDayNote,
     start, queue, streak, sync, chartIds,
-    refreshCharts: () => setChartTick((n) => n + 1),
+    refreshCharts,
     reloadAccounts,
-    reloadTrades: () => setTradeTick((n) => n + 1),
-    reloadJournal: () => setJournalTick((n) => n + 1),
-    reloadSetups: () => setSetupTick((n) => n + 1),
+    reloadTrades,
+    reloadJournal,
+    reloadSetups,
     putJournal, dropTrade, signOut,
   };
 
