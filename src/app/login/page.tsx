@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { BrandMark } from "@/components/AppShell";
 import { getSupabase } from "@/lib/supabase";
 
 export default function Login() {
@@ -41,7 +42,7 @@ export default function Login() {
   return (
     <main className="center">
       <form className="card auth" onSubmit={submit}>
-        <div className="brand">Edge<span>Log</span></div>
+        <div className="brand"><BrandMark /><span>Edge<em>Log</em></span></div>
         <p className="muted">Know your edge. Fix your leaks.</p>
         <label>
           Email

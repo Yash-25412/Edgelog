@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
+import { useApp } from "@/lib/appdata";
 import { rowToTrade } from "@/lib/db";
 import { withFinalStopR } from "@/lib/engine/rfallback";
 import { seriesFromBars, unpackDay, type DayRow, type Series } from "@/lib/engine/series";
@@ -17,8 +18,6 @@ import { duration, money, shortStamp } from "@/lib/format";
 
 const cls = (n: number | null) => (n === null || n === 0 ? "" : n > 0 ? "pos" : "neg");
 const idOf = (t: Trade) => t.dbId ?? t.externalId;
-const recall = (k: string) => { try { return sessionStorage.getItem(k); } catch { return null; } };
-const remember = (k: string, v: string) => { try { sessionStorage.setItem(k, v); } catch { /* fine */ } };
 
 // The trade to open comes from the URL (?trade=<id>). It is read with useSearchParams, not window.location:
 // on a client-side navigation Next renders this page before the address bar updates, so window.location
@@ -34,7 +33,7 @@ export default function ChartPage() {
 function ChartInner() {
   const router = useRouter();
   const want = useSearchParams().get("trade");
-  const [accounts, setAccounts] = useState<{ id: string; name: string }[]>([]);
+  const { selected: acctSel, selectAccount } = useApp();
   const [account, setAccount] = useState<string>("");
   const [allTrades, setAllTrades] = useState<Trade[]>([]);
   const [symbols, setSymbols] = useState<string[]>([]);
@@ -48,26 +47,23 @@ function ChartInner() {
   const [setupNames, setSetupNames] = useState<Map<string, string>>(new Map());
   const [setupsOf, setSetupsOf] = useState<Map<string, string[]>>(new Map());
 
-  // accounts + trades
+  // the account comes from the menu; a linked trade from another account switches to that account
   useEffect(() => {
+    let dead = false;
     (async () => {
       try {
-        const sb = getSupabase();
-        const { data: s } = await sb.auth.getSession();
-        if (!s.session) return router.replace("/login");
-        const { data: accs, error: e1 } = await sb.from("accounts").select("id, name").order("created_at", { ascending: true });
-        if (e1) throw new Error(e1.message);
-        setAccounts(accs ?? []);
-        let acc = recall("edgelog.account") ?? "all";
-        if (want) {
-          const { data: tr } = await sb.from("trades").select("account_id").eq("id", want).maybeSingle();
-          if (tr?.account_id) acc = tr.account_id;
+        if (want && acctSel !== "all") {
+          const { data: tr } = await getSupabase().from("trades").select("account_id").eq("id", want).maybeSingle();
+          if (dead) return;
+          if (tr?.account_id && tr.account_id !== acctSel) { selectAccount(tr.account_id); return; }
         }
-        if (acc !== "all" && !(accs ?? []).some((a: any) => a.id === acc)) acc = "all";
-        setAccount(acc);
+        setAccount(acctSel);
+        setDidJump(false);
+        setSelected(null);
       } catch (e) { setError(e instanceof Error ? e.message : "Could not load."); setProgress(null); }
     })();
-  }, [router, want]);
+    return () => { dead = true; };
+  }, [acctSel, want]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadTrades = useCallback(async (acc: string) => {
     const sb = getSupabase();
@@ -174,20 +170,9 @@ function ChartInner() {
   }, [fullscreen]);
 
   return (
-    <div className="shell wide">
-      <header className="top">
-        <div className="brand">Edge<span>Log</span></div>
-        <div className="top-right">
-          <Link href="/dashboard" className="linkbtn">← Dashboard</Link>
-        </div>
-      </header>
-
+    <div className="page chart-page">
       <div className="lc-head">
         <h1>Live chart</h1>
-        <select value={account} onChange={(e) => { setAccount(e.target.value); remember("edgelog.account", e.target.value); setDidJump(false); setSelected(null); }} aria-label="Account">
-          <option value="all">All accounts</option>
-          {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-        </select>
         {symbols.length > 0 && (
           <select value={symbol} onChange={(e) => { setSymbol(e.target.value); setM1(null); setDidJump(false); setSelected(null); }} aria-label="Symbol">
             {symbols.map((s) => <option key={s}>{s}</option>)}
@@ -200,14 +185,14 @@ function ChartInner() {
       {progress && <div className="card muted">{progress}</div>}
       {!progress && !error && symbols.length === 0 && (
         <div className="card empty">
-          No candles saved yet. On the dashboard choose <b>Import trades</b>, then use <b>Add price candles</b> with your MT5 1-minute export. Your whole history will appear here.
+          No candles saved yet. Connect MT5 or add a 1-minute bars file in <Link href="/data#candles">Data and sync</Link>, and your whole history will appear here.
         </div>
       )}
 
       {m1 && (
         <>
           <div className={"lc-wrap card" + (fullscreen ? " lc-full" : "")}>
-            <button type="button" className="chart-expand" onClick={() => setFullscreen((v) => !v)}>{fullscreen ? "✕ Close (Esc)" : "⛶ Full screen"}</button>
+            <button type="button" className="chart-expand" onClick={() => setFullscreen((v) => !v)}>{fullscreen ? "Close (Esc)" : "Full screen"}</button>
             <LiveChart m1={m1} symbol={symbol} trades={trades} selectedId={selected} onSelect={setSelected} jump={jump} />
           </div>
 
@@ -231,7 +216,7 @@ function ChartInner() {
                 <div><span className="muted small">Net</span><b className={cls(sel.net)}>{money(sel.net, true)}</b><small>{sel.rMultiple === null ? "no R" : `${sel.rMultiple.toFixed(2)}R`}</small></div>
                 <div><span className="muted small">Held</span><b>{duration((Date.parse(sel.closeTime + "Z") - Date.parse(sel.openTime + "Z")) / 1000)}</b></div>
                 {hasNames(idOf(sel)).length > 0 && <div className="lc-setups">{hasNames(idOf(sel)).map((n) => <span key={n} className="chip">{n}</span>)}</div>}
-                {sel.dbId && <div><Link href={`/trades/${sel.dbId}`}>Open journal →</Link></div>}
+                {sel.dbId && <div><Link href={`/trades/${sel.dbId}`}>Open review</Link></div>}
               </div>
             ) : <p className="muted small">Click a long/short box on the chart, or pick a trade above.</p>}
           </div>

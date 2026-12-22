@@ -1,7 +1,6 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
 
@@ -18,7 +17,8 @@ const ago = (iso: string | null) => {
   return `${Math.round(s / 86400)} days ago`;
 };
 
-export default function ConnectPage() {
+/** Connect MetaTrader 5: sync keys, the add-on steps and the linked terminals. */
+export function SyncPanel() {
   const router = useRouter();
   const [accounts, setAccounts] = useState<{ id: string; name: string }[]>([]);
   const [account, setAccount] = useState("");
@@ -127,13 +127,8 @@ export default function ConnectPage() {
   const live = keys.filter((k) => !k.revoked_at);
 
   return (
-    <div className="shell">
-      <header className="top">
-        <div className="brand">Edge<span>Log</span></div>
-        <div className="top-right"><Link href="/dashboard" className="linkbtn">← Dashboard</Link></div>
-      </header>
-
-      <section className="card">
+    <>
+      <section className="card" id="sync">
         <h2>Connect MetaTrader 5</h2>
         <p className="muted small">
           A small add-on (an &quot;expert advisor&quot;) runs inside your own MT5 and sends your closed trades and this chart&apos;s 1-minute candles to EdgeLog every few minutes.
@@ -215,6 +210,6 @@ export default function ConnectPage() {
         )}
         <p className="muted small">Times are your broker&apos;s server time (the clock in MT5&apos;s Market Watch), the same clock as your trade times. A trade is kept if it opened at or after From and closed at or before To. Empty = no limit. Green = synced in the last 20 minutes. Trades appear on the dashboard when they close. Open positions are not shown until they close.</p>
       </section>
-    </div>
+    </>
   );
 }

@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
+import { useApp } from "@/lib/appdata";
+import { PageHead } from "@/components/AppShell";
 import { BUCKET } from "@/lib/journal";
 import { rowToSetup, type Setup } from "@/lib/setups";
 import { groupBySortOrder, groupRules, matchesSearch, refsLabel } from "@/lib/engine/strategy";
@@ -26,6 +28,7 @@ function recall(key: string): string | null { try { return localStorage.getItem(
 
 export default function StrategyPage() {
   const router = useRouter();
+  const { reloadSetups } = useApp();
   const [userId, setUserId] = useState("");
   const [data, setData] = useState<StrategyData | null>(null);
   const [missing, setMissing] = useState<string | null>(null);
@@ -56,6 +59,7 @@ export default function StrategyPage() {
     if (!res.data) return setData({ strategies: [], rules: [], setups: [], shots: [] });
     setMissing(null);
     setData(res.data);
+    reloadSetups();
     setUrls(await signedUrls(sb, [...res.data.shots.map((x) => x.path), ...res.data.rules.map((r) => r.figurePath ?? "")]));
     setActiveId((cur) => {
       const ids = res.data!.strategies.map((x) => x.id);
@@ -64,7 +68,7 @@ export default function StrategyPage() {
       return saved && ids.includes(saved) ? saved : ids[0] ?? null;
     });
     if (openId !== undefined) setOpenSetup(openId ? res.data.setups.find((x) => x.id === openId) ?? null : null);
-  }, [router]);
+  }, [router, reloadSetups]);
 
   useEffect(() => {
     const h = window.location.hash.replace("#", "") as Tab;
@@ -154,21 +158,17 @@ export default function StrategyPage() {
     await load();
   }
 
-  if (!data) return <main className="center muted">Loading…</main>;
+  if (!data) return <div className="page"><div className="card muted">Loading your strategy…</div></div>;
 
   return (
-    <div className="shell wide strat">
-      <header className="top">
-        <div className="brand">Edge<span>Log</span></div>
-        <div className="top-right">
-          {data.strategies.length > 1 && (
-            <select value={activeId ?? ""} onChange={(e) => { setActiveId(e.target.value); remember("edgelog.strategy", e.target.value); }} aria-label="Strategy">
-              {data.strategies.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-          )}
-          <Link href="/dashboard" className="linkbtn">← Dashboard</Link>
-        </div>
-      </header>
+    <div className="page strat">
+      <PageHead title="Strategy" sub="Your rules, setups and their pictures in one place. The setups here are the ones you tick when you review a trade.">
+        {data.strategies.length > 1 && (
+          <select value={activeId ?? ""} onChange={(e) => { setActiveId(e.target.value); remember("edgelog.strategy", e.target.value); }} aria-label="Strategy">
+            {data.strategies.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        )}
+      </PageHead>
 
       {error && <div className="notice bad">{error}</div>}
       {missing && (
@@ -205,6 +205,7 @@ export default function StrategyPage() {
         <>
           <StrategyHero
             st={st}
+            compact={tab !== "overview"}
             counts={{ rules: rules.length, setups: setups.length, shots: setups.reduce((n, s) => n + shotsOf(s.id).length, 0) }}
             onSaved={() => load()}
             actions={
@@ -265,7 +266,7 @@ export default function StrategyPage() {
 
 /* ---------- hero: name, summary, principles ---------- */
 
-function StrategyHero({ st, counts, actions, onSaved }: { st: Strategy; counts: { rules: number; setups: number; shots: number }; actions: React.ReactNode; onSaved: () => void }) {
+function StrategyHero({ st, counts, actions, onSaved, compact }: { st: Strategy; counts: { rules: number; setups: number; shots: number }; actions: React.ReactNode; onSaved: () => void; compact?: boolean }) {
   const [edit, setEdit] = useState(false);
   const [d, setD] = useState({ name: st.name, summary: st.summary, principles: st.principles });
   const [msg, setMsg] = useState<string | null>(null);
@@ -279,7 +280,7 @@ function StrategyHero({ st, counts, actions, onSaved }: { st: Strategy; counts: 
     onSaved();
   }
   return (
-    <section className="s-hero">
+    <section className={"s-hero" + (compact && !edit ? " compact" : "")}>
       {edit ? (
         <div className="sheet-form">
           <label>Strategy name<input value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} /></label>
@@ -293,14 +294,14 @@ function StrategyHero({ st, counts, actions, onSaved }: { st: Strategy; counts: 
           <div className="s-hero-main">
             <span className="eyebrow">Strategy</span>
             <h1>{st.name}</h1>
-            {st.summary ? <p className="s-summary">{st.summary}</p> : <p className="muted">No summary yet. Use Edit to write the strategy in two or three sentences.</p>}
+            {!compact && (st.summary ? <p className="s-summary">{st.summary}</p> : <p className="muted">No summary yet. Use Edit to write the strategy in two or three sentences.</p>)}
             <div className="s-stats">
               <span><b>{counts.rules}</b> rules</span>
               <span><b>{counts.setups}</b> setups</span>
               <span><b>{counts.shots}</b> screenshots</span>
             </div>
           </div>
-          {st.principles.length > 0 && (
+          {!compact && st.principles.length > 0 && (
             <ol className="s-principles">{st.principles.map((p, i) => <li key={i}>{p}</li>)}</ol>
           )}
           <div className="s-hero-actions"><button onClick={() => setEdit(true)}>Edit</button>{actions}</div>

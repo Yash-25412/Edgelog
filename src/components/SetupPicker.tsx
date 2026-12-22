@@ -3,10 +3,10 @@
 import { groupSetups, type Setup } from "@/lib/setups";
 
 /** Toggle chips, grouped by category. A trade can carry several setups. */
-export function SetupPicker({ setups, value, onChange }: { setups: Setup[]; value: string[]; onChange: (ids: string[]) => void }) {
-  if (!setups.length) return <p className="muted small">No setups in your list yet. Use “Manage setups” to add some.</p>;
+export function SetupPicker({ setups, value, onChange, showRules = true }: { setups: Setup[]; value: string[]; onChange: (ids: string[]) => void; showRules?: boolean }) {
+  if (!setups.length) return <p className="muted small">No setups yet. Add them in Strategy.</p>;
   const toggle = (id: string) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
-  const chosen = setups.filter((s) => value.includes(s.id) && (s.note || s.conditions?.length));
+  const chosen = !showRules ? [] : setups.filter((s) => value.includes(s.id) && (s.note || s.conditions?.length));
   return (
     <div className="sp">
       {groupSetups(setups).map((g) => (

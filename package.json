@@ -7,15 +7,16 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --experimental-strip-types --test tests/mt5.test.ts tests/analytics.test.ts tests/chartwindow.test.ts tests/charts.test.ts tests/manual.test.ts tests/insights.test.ts tests/series.test.ts tests/mt5deals.test.ts tests/strategy.test.ts"
+    "test": "node --experimental-strip-types --test tests/mt5.test.ts tests/analytics.test.ts tests/chartwindow.test.ts tests/charts.test.ts tests/manual.test.ts tests/insights.test.ts tests/series.test.ts tests/mt5deals.test.ts tests/strategy.test.ts tests/review.test.ts"
   },
   "dependencies": {
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
     "@supabase/supabase-js": "^2.47.0",
     "exceljs": "^4.4.0",
+    "jszip": "^3.10.1",
     "next": "^15.1.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "jszip": "^3.10.1"
+    "react-dom": "^19.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

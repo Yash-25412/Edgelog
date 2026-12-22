@@ -1,10 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import type { ChartWindow } from "@/lib/engine/chartwindow";
 import { filterTrades, NO_FILTERS, totals, type Filters } from "@/lib/engine/insights";
-import type { Journal } from "@/lib/journal";
+import { isReviewed, type Journal } from "@/lib/journal";
 import type { Trade } from "@/lib/types";
 import { money, pct, shortStamp } from "@/lib/format";
 
@@ -37,13 +37,15 @@ export function MiniChart({ trade, chart }: { trade: Trade; chart: ChartWindow }
 }
 
 export function TradesTable({
-  trades, journal, chartIds, onDelete, loadChart,
+  trades, journal, chartIds, onDelete, loadChart, setupNames, toolbar,
 }: {
   trades: Trade[];
   journal: Map<string, Journal> | null;
   chartIds: Set<string> | null;
   onDelete: (t: Trade) => void;
   loadChart: (dbId: string) => Promise<ChartWindow | null>;
+  setupNames?: Map<string, string>;
+  toolbar?: ReactNode;
 }) {
   const [f, setF] = useState<Filters>(NO_FILTERS);
   const [shown, setShown] = useState(PAGE);
@@ -66,7 +68,8 @@ export function TradesTable({
   const leave = () => { token.current++; setPv(null); };
 
   return (
-    <section className="card">
+    <section className="card trades-card">
+      {toolbar}
       <div className="filters">
         <input type="search" placeholder="Search symbol…" value={f.q} onChange={(e) => set({ q: e.target.value })} aria-label="Search" />
         <div className="seg">
@@ -91,15 +94,16 @@ export function TradesTable({
               <th><button type="button" className="link" onClick={() => setAsc((v) => !v)}>Closed {asc ? "▲" : "▼"}</button></th>
               <th>Symbol</th><th>Side</th><th className="r">Lots</th>
               <th className="r">Entry</th><th className="r">Exit</th><th>Exit by</th>
-              <th className="r">R</th><th className="r">Net</th><th>Chart</th><th>Live</th><th>Journal</th><th></th>
+              <th className="r">R</th><th className="r">Net</th><th>Setups</th><th>Chart</th><th>Review</th><th></th>
             </tr>
           </thead>
           <tbody>
-            {sorted.slice(0, shown).map((t) => {
+            {sorted.slice(0, shown).map((t, k) => {
               const j = t.dbId && journal ? journal.get(t.dbId) : undefined;
-              const hasEntry = !!j && (j.notes || j.setup || j.setupIds.length || j.tags.length || j.mistakes.length || j.emotion || j.screenshots.length);
+              const done = isReviewed(j);
+              const names = (j?.setupIds ?? []).map((i) => setupNames?.get(i)).filter(Boolean) as string[];
               return (
-                <tr key={t.externalId} className="hovrow" onMouseEnter={(e) => enter(t, e)} onMouseMove={(e) => setPv((p) => (p ? { ...p, x: e.clientX, y: e.clientY } : p))} onMouseLeave={leave}>
+                <tr key={t.externalId} className="hovrow" style={{ animationDelay: `${Math.min(k * 14, 500)}ms` }} onMouseEnter={(e) => enter(t, e)} onMouseMove={(e) => setPv((p) => (p ? { ...p, x: e.clientX, y: e.clientY } : p))} onMouseLeave={leave}>
                   <td>{shortStamp(t.closeTime)}</td>
                   <td>{t.symbol}</td>
                   <td>{t.side === "buy" ? "Long" : "Short"}</td>
@@ -109,9 +113,9 @@ export function TradesTable({
                   <td>{t.exitReason === "sl" ? "Stop" : t.exitReason === "tp" ? "Target" : t.exitReason === "stop_out" ? "Stop-out" : "Manual"}</td>
                   <td className={"r " + cls(t.rMultiple)}>{t.rMultiple === null ? "–" : t.rMultiple.toFixed(2)}</td>
                   <td className={"r " + cls(t.net)}>{money(t.net, true)}</td>
+                  <td className="setups-cell">{names.length ? names.slice(0, 2).map((n) => <span key={n} className="mini-chip">{n}</span>) : <span className="muted">–</span>}{names.length > 2 && <span className="muted small"> +{names.length - 2}</span>}{(j?.mistakes.length ?? 0) > 0 && <span className="mini-chip bad" title={j!.mistakes.join(", ")}>{j!.mistakes.length} {j!.mistakes.length === 1 ? "mistake" : "mistakes"}</span>}</td>
                   <td className="muted">{t.dbId && chartIds?.has(t.dbId) ? "✓" : "–"}</td>
-                  <td>{t.dbId && <Link href={`/chart?trade=${t.dbId}`} className="small">Live chart →</Link>}</td>
-                  <td>{t.dbId && <Link href={`/trades/${t.dbId}`}>{hasEntry ? "Edit ✓" : "Add"}</Link>}</td>
+                  <td>{t.dbId && (done ? <Link href={`/trades/${t.dbId}`} className="rv-done">Reviewed</Link> : <Link href={`/review?trade=${t.dbId}`} className="rv-todo">Review</Link>)}</td>
                   <td>{t.dbId && <button type="button" className="link danger" onClick={() => onDelete(t)} aria-label="Delete trade">Delete</button>}</td>
                 </tr>
               );

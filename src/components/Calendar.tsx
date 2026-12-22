@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { dailyPnL } from "@/lib/engine/analytics";
 import { monthSummary } from "@/lib/engine/insights";
@@ -18,7 +18,7 @@ function shiftMonth(ym: string, by: number): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
-export function Calendar({ trades }: { trades: Trade[] }) {
+export function Calendar({ trades, dayExtra, marked }: { trades: Trade[]; dayExtra?: (date: string) => ReactNode; marked?: Set<string> }) {
   const days = useMemo(() => dailyPnL(trades), [trades]);
   const byDate = useMemo(() => new Map(days.map((d) => [d.date, d])), [days]);
   const firstMonth = days[0]?.date.slice(0, 7) ?? "";
@@ -94,7 +94,7 @@ export function Calendar({ trades }: { trades: Trade[] }) {
                   onClick={() => setPicked(picked === d ? null : d)}
                   aria-label={info ? `${d}: ${money(info.net, true)}, ${info.trades} trades` : d}
                 >
-                  <span className="cal-day">{Number(d.slice(8))}{info && d === bestDay && info.net > 0 ? " 🏆" : ""}{info && d === worstDay && info.net < 0 ? " 💀" : ""}</span>
+                  <span className="cal-day">{Number(d.slice(8))}{info && d === bestDay && info.net > 0 ? <em className="cal-best" title="Best day of the month">best</em> : null}{info && d === worstDay && info.net < 0 ? <em className="cal-worst" title="Worst day of the month">worst</em> : null}{marked?.has(d) && <i className="cal-note" title="Has a day note" />}</span>
                   {info && (
                     <>
                       <b className="cal-net">{money(info.net, true)}</b>
@@ -165,12 +165,13 @@ export function Calendar({ trades }: { trades: Trade[] }) {
                     <td className="r">{t.volume}</td>
                     <td className={"r " + cls(t.rMultiple ?? 0)}>{t.rMultiple === null ? "–" : t.rMultiple.toFixed(2)}</td>
                     <td className={"r " + cls(t.net)}>{money(t.net, true)}</td>
-                    <td className="r">{t.dbId && <Link href={`/trades/${t.dbId}`}>Journal →</Link>}</td>
+                    <td className="r">{t.dbId && <Link href={`/trades/${t.dbId}`}>Open</Link>}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          {dayExtra?.(picked)}
         </div>
       )}
     </section>
