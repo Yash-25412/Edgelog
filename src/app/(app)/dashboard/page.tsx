@@ -4,12 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useApp } from "@/lib/appdata";
 import { PageHead } from "@/components/AppShell";
-import { CountUp, Reveal, Ring } from "@/components/Fx";
+import { CountUp, Ring } from "@/components/Fx";
 import { EquityCurve } from "@/components/EquityCurve";
-import { Bars } from "@/components/Bars";
 import { insights } from "@/lib/engine/insights";
 import { bucketBy } from "@/lib/engine/analytics";
-import { coachNote, dailyCandles, propStatus } from "@/lib/engine/review";
+import { adherence, coachNote, dailyCandles, propStatus } from "@/lib/engine/review";
 import { summarize, drawdown, equityCurve } from "@/lib/engine/stats";
 import { isReviewed } from "@/lib/journal";
 import type { Trade } from "@/lib/types";
@@ -25,6 +24,17 @@ function localDay(d = new Date()) {
 function greeting() {
   const h = new Date().getHours();
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+}
+
+/** A small win-rate ring that sits beside its number instead of under it. */
+function MiniRing({ frac }: { frac: number }) {
+  const r = 19, c = 2 * Math.PI * r, f = Math.max(0, Math.min(frac, 1));
+  return (
+    <svg width="48" height="48" viewBox="0 0 48 48" className="mini-ring" aria-hidden>
+      <circle cx="24" cy="24" r={r} fill="none" stroke="rgba(148,163,184,.14)" strokeWidth="5" />
+      <circle cx="24" cy="24" r={r} fill="none" stroke="var(--accent)" strokeWidth="5" strokeLinecap="round" strokeDasharray={`${c * f} ${c}`} transform="rotate(-90 24 24)" className="mini-ring-arc" />
+    </svg>
+  );
 }
 
 function Meter({ label, used, text, warnAt = 0.6 }: { label: string; used: number; text: string; warnAt?: number }) {
@@ -141,7 +151,13 @@ export default function Dashboard() {
     if (!journal || !ym) return [];
     return bucketBy(trades.filter((t) => t.closeTime.startsWith(ym)), (t) => (entryOf(t)?.setupIds ?? []).map((i) => setupNames.get(i)).filter(Boolean) as string[]).sort((a, b) => b.net - a.net);
   }, [trades, journal, setupNames, ym]); // eslint-disable-line react-hooks/exhaustive-deps
-  const recent = useMemo(() => [...trades].reverse().slice(0, 6), [trades]);
+  const recent = useMemo(() => [...trades].reverse().slice(0, 5), [trades]);
+  const adh = useMemo(
+    () => (journal ? adherence(trades, (t) => isReviewed(entryOf(t)), entryOf, (id) => setups.find((x) => x.id === id)?.conditions ?? []) : null),
+    [trades, journal, setups], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const vsMax = Math.max(Math.abs(adh?.cleanAvg ?? 0), Math.abs(adh?.mistakeAvg ?? 0), 0.01);
+  const setupMax = Math.max(...monthSetups.map((b) => Math.abs(b.net)), 0.01);
 
   if (tradesLoading || !journalReady) return <div className="page"><div className="card muted">Loading your trades…</div></div>;
 
@@ -196,90 +212,130 @@ export default function Dashboard() {
         <LimitsCard trades={trades} start={start} />
       </div>
 
-      <section className="hero">
-        <Reveal className="tile hero-main">
+      <section className="card perf" aria-label="Performance">
+        <div className="perf-cell perf-main">
           <span className="lab">Net P&amp;L, after costs</span>
-          <span className={"big " + cls(summary.net)}><CountUp value={summary.net} format={(n) => money(n, true)} /></span>
-          <div className="chips">
-            <span className="chip">{summary.trades} trades</span>
-            {streak.n >= 2 && <span className={"chip " + (streak.dir > 0 ? "hot" : "cold")}>{streak.n} {streak.dir > 0 ? "wins" : "losses"} in a row</span>}
-            <span className="chip">best run {summary.maxConsecutiveWins} wins, worst {summary.maxConsecutiveLosses} losses</span>
-          </div>
-        </Reveal>
-        <Reveal i={1} className="tile"><Ring frac={summary.winRate} label={pct(summary.winRate)} sub="win rate" /></Reveal>
-        <Reveal i={2} className="tile">
+          <span className={"perf-big " + cls(summary.net)}><CountUp value={summary.net} format={(n) => money(n, true)} /></span>
+          <span className="sub">
+            {summary.trades} trades
+            {streak.n >= 2 && <> · <b className={streak.dir > 0 ? "pos" : "neg"}>{streak.n} {streak.dir > 0 ? "wins" : "losses"} in a row</b></>}
+          </span>
+          <span className="sub">Best run {summary.maxConsecutiveWins} wins, worst {summary.maxConsecutiveLosses} losses</span>
+        </div>
+        <div className="perf-cell perf-ring">
+          <MiniRing frac={summary.winRate ?? 0} />
+          <span>
+            <span className="lab">Win rate</span>
+            <b>{pct(summary.winRate)}</b>
+            <span className="sub">{summary.wins} of {summary.trades} won</span>
+          </span>
+        </div>
+        <div className="perf-cell">
           <span className="lab">Profit factor</span>
-          <span className="big mid"><CountUp value={summary.profitFactor} format={(n) => n.toFixed(2)} /></span>
-          <span className="lab">avg R <b className={cls(summary.avgR)}><CountUp value={summary.avgR} format={(n) => n.toFixed(2)} /></b></span>
-        </Reveal>
-      </section>
-
-      <section className="kpis six">
-        <div className="kpi"><span>Expectancy</span><b className={cls(summary.expectancy)}>{money(summary.expectancy, true)}</b><small>per trade, after costs</small></div>
-        <div className="kpi"><span>Avg R</span><b className={cls(summary.avgR)}>{num2(summary.avgR)}</b><small>{summary.rTrades} of {summary.trades} trades have a stop</small></div>
-        <div className="kpi"><span>Max drawdown</span><b className="neg">{money(dd.maximal.amount)}</b><small>{dd.maximal.percent.toFixed(2)}% of peak, closed trades</small></div>
-        <div className="kpi"><span>Payoff ratio</span><b>{num2(summary.payoff)}</b><small>avg win {money(summary.avgWin)} / loss {money(summary.avgLoss)}</small></div>
-        <div className="kpi"><span>Gross profit / loss</span><b>{money(summary.grossProfit)}</b><small>lost {money(summary.grossLoss)}</small></div>
-        <div className="kpi"><span>Longest losing run</span><b>{summary.maxConsecutiveLosses}</b><small>best winning run {summary.maxConsecutiveWins}</small></div>
+          <b>{num2(summary.profitFactor)}</b>
+          <span className="sub">won {money(summary.grossProfit)}, lost {money(Math.abs(summary.grossLoss))}</span>
+        </div>
+        <div className="perf-cell">
+          <span className="lab">Expectancy</span>
+          <b className={cls(summary.expectancy)}>{money(summary.expectancy, true)}</b>
+          <span className="sub">per trade, after costs</span>
+        </div>
+        <div className="perf-cell">
+          <span className="lab">Average R</span>
+          <b className={cls(summary.avgR)}>{num2(summary.avgR)}</b>
+          <span className="sub">{summary.rTrades} of {summary.trades} have a stop</span>
+        </div>
+        <div className="perf-cell">
+          <span className="lab">Max drawdown</span>
+          <b className="neg">{money(dd.maximal.amount)}</b>
+          <span className="sub">{dd.maximal.percent.toFixed(2)}% from the peak</span>
+        </div>
+        <div className="perf-cell">
+          <span className="lab">Payoff ratio</span>
+          <b>{num2(summary.payoff)}</b>
+          <span className="sub">avg win {money(summary.avgWin)}, loss {money(summary.avgLoss === null ? null : Math.abs(summary.avgLoss))}</span>
+        </div>
       </section>
 
       <section className="card">
-        <h2>Equity curve</h2>
+        <div className="card-head"><h2>Equity curve</h2></div>
         <EquityCurve start={start} points={curve} extras={extras} candles={candles} />
       </section>
 
-      <section className="grid2">
-        <div className="card coach">
-          <h2>Coach note</h2>
-          {coach ? (
-            <>
-              <p className={"coach-text " + coach.tone}>{coach.text}</p>
-              {coach.confidence !== "ok" && <p className="muted tiny"><em className="conf">{coach.confidence}</em> sample: treat it as a question to test.</p>}
-            </>
-          ) : <p className="muted small">Nothing stands out in your reviews yet.</p>}
-          <Link href="/analytics" className="small">See plan analytics</Link>
-        </div>
-        <div className="card">
-          <h2>What your numbers say</h2>
-          <ul className="insights">
-            {tips.map((i, k) => (
-              <li key={k} className={"ins " + i.tone} style={{ animationDelay: `${k * 90}ms` }}>
+      <div className="pair">
+        <section className="card">
+          <div className="card-head"><h2>What your numbers say</h2><Link href="/analytics" className="small">Analytics</Link></div>
+          <ul className="rows">
+            {tips.slice(0, 5).map((i, k) => (
+              <li key={k} className={"ins " + i.tone} style={{ animationDelay: `${k * 70}ms` }}>
                 <span className="ins-dot" />
-                <span>{i.text}</span>
+                <span className="ins-text">{i.text}</span>
                 {i.tab && <Link href={TAB_HREF[i.tab]} className="small ins-go">See</Link>}
               </li>
             ))}
           </ul>
-          <p className="muted tiny">From your trades. A pattern on a small sample is a question to test, not a rule.</p>
-        </div>
-      </section>
-
-      <section className="grid2">
-        {journal && setups.length > 0 ? (
-          monthSetups.length ? (
-            <Bars title={`Setups in ${MONTHS[Number(ym.slice(5)) - 1]}`} note="Net per setup tagged on your trades. A trade with two setups counts in both." rows={monthSetups} />
-          ) : (
-            <div className="card"><h2>Setups this month</h2><p className="muted small">Tag setups when you review a trade and their results show here.</p></div>
-          )
-        ) : (
-          <div className="card"><h2>Setups</h2><p className="muted small">Add your setups in <Link href="/strategy">Strategy</Link>, then tag them when you review.</p></div>
-        )}
-        <div className="card">
-          <h2>Latest trades</h2>
-          <ul className="latest">
-            {recent.map((t) => (
+          <p className="muted tiny card-foot">A pattern on a small sample is a question to test, not a rule.</p>
+        </section>
+        <section className="card">
+          <div className="card-head"><h2>Latest trades</h2><Link href="/trades" className="small">All trades</Link></div>
+          <ul className="rows">
+            {recent.slice(0, 5).map((t) => (
               <li key={t.externalId}>
-                <i className={"dot " + (t.net >= 0 ? "up" : "down")} />
-                <span className="muted small">{shortStamp(t.closeTime)}</span>
-                <span>{t.symbol} {t.side === "buy" ? "Long" : "Short"}</span>
-                <b className={"r " + cls(t.net)}>{money(t.net, true)}</b>
-                {t.dbId && <Link href={`/trades/${t.dbId}`} className="small">{isReviewed(entryOf(t)) ? "Open" : "Review"}</Link>}
+                <Link href={t.dbId ? (isReviewed(entryOf(t)) ? `/trades/${t.dbId}` : `/review?trade=${t.dbId}`) : "/trades"} className="trow">
+                  <i className={"dot " + (t.net >= 0 ? "up" : "down")} />
+                  <span className="muted">{shortStamp(t.closeTime)}</span>
+                  <span>{t.symbol} {t.side === "buy" ? "long" : "short"}</span>
+                  <b className={cls(t.net)}>{money(t.net, true)}</b>
+                  <span className={isReviewed(entryOf(t)) ? "rv-done" : "rv-todo"}>{isReviewed(entryOf(t)) ? "Reviewed" : "Review"}</span>
+                </Link>
               </li>
             ))}
           </ul>
-          <Link href="/trades" className="small">All trades</Link>
-        </div>
-      </section>
+        </section>
+      </div>
+
+      <div className="pair fixed">
+        <section className="card coach">
+          <div className="card-head"><h2>Coach note</h2><Link href="/analytics#plan" className="small">Plan analytics</Link></div>
+          <div className="card-body">
+            {coach ? <p className={"coach-text " + coach.tone}>{coach.text}</p> : <p className="muted small">Nothing stands out in your reviews yet.</p>}
+            {adh && adh.clean > 0 && adh.withMistakes > 0 && (
+              <div className="vs">
+                {[{ k: "By the plan", v: adh.cleanAvg!, n: adh.clean }, { k: "With a mistake", v: adh.mistakeAvg!, n: adh.withMistakes }].map((r) => (
+                  <div key={r.k} className="vs-row">
+                    <span>{r.k}</span>
+                    <span className="vs-track"><i className={r.v >= 0 ? "up" : "down"} style={{ width: `${(Math.abs(r.v) / vsMax) * 100}%` }} /></span>
+                    <b className={cls(r.v)}>{money(r.v, true)}</b>
+                    <small className="muted">{r.n}</small>
+                  </div>
+                ))}
+                <p className="muted tiny">Average result per reviewed trade{coach && coach.confidence !== "ok" ? `. ${coach.confidence[0].toUpperCase() + coach.confidence.slice(1)} sample: treat it as a question to test.` : "."}</p>
+              </div>
+            )}
+          </div>
+        </section>
+        <section className="card">
+          <div className="card-head"><h2>{ym ? `Setups in ${MONTHS[Number(ym.slice(5)) - 1]}` : "Setups this month"}</h2><Link href="/analytics#setups" className="small">All setups</Link></div>
+          <div className="card-body">
+            {!journal || setups.length === 0 ? (
+              <div className="empty-mini"><p className="muted small">Add your setups in Strategy, then tag them when you review a trade.</p><Link href="/strategy" className="linkbtn sm">Open strategy</Link></div>
+            ) : monthSetups.length === 0 ? (
+              <div className="empty-mini"><p className="muted small">No setups tagged on this month&apos;s trades yet. Tag them as you review.</p><Link href="/review" className="linkbtn sm">Start review</Link></div>
+            ) : (
+              <div className="vs">
+                {monthSetups.map((b) => (
+                  <div key={b.key} className="vs-row" title={`${b.key}: ${b.n} trades, ${pct(b.winRate)} won`}>
+                    <span className="vs-name">{b.key}</span>
+                    <span className="vs-track"><i className={b.net >= 0 ? "up" : "down"} style={{ width: `${(Math.abs(b.net) / setupMax) * 100}%` }} /></span>
+                    <b className={cls(b.net)}>{money(b.net, true)}</b>
+                    <small className="muted">{b.n}</small>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

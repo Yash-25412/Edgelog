@@ -116,7 +116,7 @@ export function TradesTable({
                   <td className="setups-cell">{names.length ? names.slice(0, 2).map((n) => <span key={n} className="mini-chip">{n}</span>) : <span className="muted">–</span>}{names.length > 2 && <span className="muted small"> +{names.length - 2}</span>}{(j?.mistakes.length ?? 0) > 0 && <span className="mini-chip bad" title={j!.mistakes.join(", ")}>{j!.mistakes.length} {j!.mistakes.length === 1 ? "mistake" : "mistakes"}</span>}</td>
                   <td className="muted">{t.dbId && chartIds?.has(t.dbId) ? "✓" : "–"}</td>
                   <td>{t.dbId && (done ? <Link href={`/trades/${t.dbId}`} className="rv-done">Reviewed</Link> : <Link href={`/review?trade=${t.dbId}`} className="rv-todo">Review</Link>)}</td>
-                  <td>{t.dbId && <button type="button" className="link danger" onClick={() => onDelete(t)} aria-label="Delete trade">Delete</button>}</td>
+                  <td>{t.dbId && <button type="button" className="link danger row-del" onClick={() => onDelete(t)} aria-label="Delete trade">Delete</button>}</td>
                 </tr>
               );
             })}

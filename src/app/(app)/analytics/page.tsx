@@ -24,17 +24,23 @@ const TABS: { id: Tab; label: string }[] = [
 const SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const weekLabel = (w: string) => `${Number(w.slice(8))} ${SHORT[Number(w.slice(5, 7)) - 1]}`;
 
-function Kpis({ rows }: { rows: Bucket[] }) {
+/** Small groups (2-3 rows) as a compact table, not one big tile per number. */
+function BucketTable({ rows }: { rows: Bucket[] }) {
   return (
-    <div className="grid2 tight">
-      {rows.map((b) => (
-        <div key={b.key} className="kpi">
-          <span>{b.key}</span>
-          <b className={cls(b.net)}>{money(b.net, true)}</b>
-          <small>{b.n} trades, {pct(b.winRate)} won{b.avgR === null ? "" : `, avg ${num2(b.avgR)}R`}{b.confidence !== "ok" && `, ${b.confidence} confidence`}</small>
-        </div>
-      ))}
-    </div>
+    <table className="btable">
+      <thead><tr><th>Group</th><th className="r">Net</th><th className="r">Trades</th><th className="r">Won</th><th className="r">Avg R</th></tr></thead>
+      <tbody>
+        {rows.map((b) => (
+          <tr key={b.key}>
+            <td>{b.key}{b.confidence !== "ok" && <em className="conf">{b.confidence}</em>}</td>
+            <td className={"r " + cls(b.net)}><b>{money(b.net, true)}</b></td>
+            <td className="r">{b.n}</td>
+            <td className="r">{pct(b.winRate)}</td>
+            <td className="r">{b.avgR === null ? "–" : num2(b.avgR)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
@@ -126,16 +132,18 @@ export default function AnalyticsPage() {
               </div>
             </>
           )}
-          <section className="card">
-            <h2>Stop and target set</h2>
-            <p className="muted small bars-note">From the platform: a trade counts as planned if it had a stop loss or take profit at any point.</p>
-            <Kpis rows={byPlan(trades)} />
-          </section>
-          <section className="card">
-            <h2>When the stop or target was set</h2>
-            <p className="muted small bars-note">With the order, added after the entry filled, or never.</p>
-            <Kpis rows={byPlanTiming(trades)} />
-          </section>
+          <div className="pair">
+            <section className="card">
+              <h2>Stop and target set</h2>
+              <p className="muted small bars-note">From the platform: planned means a stop loss or take profit at any point.</p>
+              <BucketTable rows={byPlan(trades)} />
+            </section>
+            <section className="card">
+              <h2>When the stop or target was set</h2>
+              <p className="muted small bars-note">With the order, added after the entry filled, or never.</p>
+              <BucketTable rows={byPlanTiming(trades)} />
+            </section>
+          </div>
         </div>
       )}
 

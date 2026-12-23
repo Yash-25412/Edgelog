@@ -343,21 +343,6 @@ export function TradeReview({ id, queue }: { id: string; queue?: QueueNav }) {
             </div>
           )}
 
-          {form.screenshots.length > 0 && (
-            <div className="shots">
-              {form.screenshots.map((p) => (
-                <figure key={p}>
-                  {urls[p] ? (
-                    <a href={urls[p]} target="_blank" rel="noreferrer">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={urls[p]} alt="Trade screenshot" />
-                    </a>
-                  ) : <div className="shot-wait muted small">Loading…</div>}
-                  <button type="button" className="link" onClick={() => removeImage(p)}>Remove</button>
-                </figure>
-              ))}
-            </div>
-          )}
         </section>
 
         {journalMissing ? (
@@ -365,7 +350,7 @@ export function TradeReview({ id, queue }: { id: string; queue?: QueueNav }) {
         ) : (
           <form className="card rv-form" onSubmit={(e) => { e.preventDefault(); save(undefined, { review: true }).then((ok) => ok && queue?.onNext(true)); }}>
             <div className="rv-score">
-              <Ring frac={score ? score.ticked / score.total : 0} label={score ? `${score.ticked}/${score.total}` : "–"} sub="plan score" />
+              <Ring frac={score ? score.ticked / score.total : 0} label={score ? `${score.ticked}/${score.total}` : "–"} sub="plan" />
               <div>
                 <h3>Did it follow the plan?</h3>
                 <p className="muted small">
@@ -456,6 +441,22 @@ export function TradeReview({ id, queue }: { id: string; queue?: QueueNav }) {
                 <label className="filebtn">choose files<input type="file" accept="image/*" multiple hidden onChange={(e) => { addImages([...(e.target.files ?? [])]); e.target.value = ""; }} /></label>
               )}
             </div>
+
+          {form.screenshots.length > 0 && (
+              <div className="shots">
+                {form.screenshots.map((p) => (
+                  <figure key={p}>
+                    {urls[p] ? (
+                      <a href={urls[p]} target="_blank" rel="noreferrer">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={urls[p]} alt="Trade screenshot" />
+                      </a>
+                    ) : <div className="shot-wait muted small">Loading…</div>}
+                    <button type="button" className="link" onClick={() => removeImage(p)}>Remove</button>
+                  </figure>
+                ))}
+              </div>
+            )}
 
             {message && <div className={message.kind === "bad" ? "notice bad" : "notice"}>{message.text}</div>}
             {!has0010 && <p className="muted tiny">Run <b>0010_review.sql</b> in Supabase to keep checklist ticks and the review date. Notes, setups and mistakes save already.</p>}
